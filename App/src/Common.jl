@@ -6,6 +6,8 @@ module Common
 using MriResearchTools
 const CLI = MriResearchTools.CLI
 
+const NOTICE = "Research use only. Not a medical device. Not intended for diagnosis, treatment or clinical decisions."
+
 """
     parse_command(getargs, name, args, version)
 

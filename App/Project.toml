@@ -1,7 +1,7 @@
 name = "App"
 uuid = "d128dbd7-c220-4b47-8215-94b2c1b98d91"
 authors = ["Korbinian Eckstein <korbinian90@gmail.com>"]
-version = "4.9.0"
+version = "4.10.0"
 
 [deps]
 CLEARSWI = "06ae4d9b-ce5e-4813-a1b3-426e46312ec2"
@@ -18,8 +18,8 @@ QuantitativeSusceptibilityMappingTGV = {path = "../../QuantitativeSusceptibility
 ROMEO = {path = "../../ROMEO.jl"}
 
 [compat]
-CLEARSWI = "=1.8.0"
-MriResearchTools = "=3.9.0"
+CLEARSWI = "=1.9.0"
+MriResearchTools = "=4.0.0"
 QuantitativeSusceptibilityMappingTGV = "=0.5.4"
-ROMEO = "=1.7.0"
+ROMEO = "=2.0.0"
 julia = "1.10"

@@ -1,5 +1,7 @@
 # CompileMRI - mritools
 
+> **Research use only. Not a medical device. Not intended for diagnosis, treatment or clinical decisions.**
+
 [![Build Status](https://github.com/korbinian90/CompileMRI.jl/workflows/CI/badge.svg)](https://github.com/korbinian90/CompileMRI.jl/actions)
 
 ## [Download executables for ROMEO, CLEAR-SWI and MCPC-3D-S (Linux and Windows)](https://github.com/korbinian90/CompileMRI.jl/releases)
@@ -83,9 +85,9 @@ build/mritools/bin/mritools clearswi --help
 ```
 
 `build.jl` installs the `juliac` app on first use. It needs the versions pinned in
-`juliac/Project.toml`, the first whose code compiles statically: ROMEO 1.7,
-MriResearchTools 3.9 with its own command line parser in place of ArgParse and NIfTI
-readers and a writer of fixed type, and CLEARSWI 1.8. Until those are registered,
+`juliac/Project.toml`, the first whose code compiles statically: ROMEO 2,
+MriResearchTools 4 with its own command line parser in place of ArgParse and NIfTI
+readers and a writer of fixed type, and CLEARSWI 1.9. Until those are registered,
 `juliac/Project.toml` and `App/Project.toml` take them from checkouts beside this
 repository, and `build.jl` checks that both pin the same versions. The `juliac`
 workflow builds and smoke-tests the bundle on Linux, macOS and Windows. The macOS
@@ -113,9 +115,9 @@ versions and nothing newer, whatever has been released in the meantime:
 
 | Library | Pinned in `App/Project.toml` |
 |---|---|
-| `MriResearchTools` | `= 3.9.0` |
-| `ROMEO` | `= 1.7.0` |
-| `CLEARSWI` | `= 1.8.0` |
+| `MriResearchTools` | `= 4.0.0` |
+| `ROMEO` | `= 2.0.0` |
+| `CLEARSWI` | `= 1.9.0` |
 | `QuantitativeSusceptibilityMappingTGV` | `= 0.5.4` |
 
 Exact pins are the right thing for a reproducible binary, but nothing moves them:

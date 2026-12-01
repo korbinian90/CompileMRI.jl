@@ -2,7 +2,7 @@ module Mcpc3dsApp
 
 using MriResearchTools
 using ..Common
-import ..Common: CLI, one, many, flag
+import ..Common: CLI, NOTICE, one, many, flag
 
 export mcpc3ds_main
 
@@ -63,7 +63,7 @@ end
 
 function getargs(args::AbstractVector, version)
     isempty(args) && (args = ["--help"])
-    values = CLI.parse(CLI.Spec("mcpc3ds", string(version), OPTIONS), args)
+    values = CLI.parse(CLI.Spec("mcpc3ds", string(version), OPTIONS; description=NOTICE), args)
     values === nothing && return nothing
     return Options(values)
 end

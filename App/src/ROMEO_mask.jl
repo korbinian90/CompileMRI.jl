@@ -3,7 +3,7 @@ module RomeoMasking
 using MriResearchTools
 using ROMEO
 using ..Common
-import ..Common: CLI, one, many, flag, format_scalar_or_vector
+import ..Common: CLI, NOTICE, one, many, flag, format_scalar_or_vector
 
 export romeo_mask_main
 
@@ -88,7 +88,7 @@ function getargs(args::AbstractVector, version)
             insert!(args, length(args), "-p")
         end
     end
-    values = CLI.parse(CLI.Spec("romeo_mask", string(version), OPTIONS), args)
+    values = CLI.parse(CLI.Spec("romeo_mask", string(version), OPTIONS; description=NOTICE), args)
     values === nothing && return nothing
     return Options(values)
 end

@@ -2,7 +2,7 @@ module HomogeneityCorrection
 
 using MriResearchTools
 using ..Common
-import ..Common: CLI, one, flag
+import ..Common: CLI, NOTICE, one, flag
 
 export makehomogeneous_main
 
@@ -40,7 +40,7 @@ end
 
 function getargs(args::AbstractVector, version)
     isempty(args) && (args = ["--help"])
-    values = CLI.parse(CLI.Spec("makehomogeneous", string(version), OPTIONS), args)
+    values = CLI.parse(CLI.Spec("makehomogeneous", string(version), OPTIONS; description=NOTICE), args)
     values === nothing && return nothing
     opts = Options(values)
     parse_datatype(opts.datatype) # a wrong type is a wrong command line
