@@ -33,7 +33,7 @@ end
 # A wrong command line returns 1 from the main function, and must reach the
 # shell as that rather than as success.
 exit_code(code::Integer) = Cint(code)
-exit_code(_) = Cint(0)
+exit_code(x) = error("the command returned $(typeof(x)) instead of an exit code")
 
 function romeo()::Cint
     try

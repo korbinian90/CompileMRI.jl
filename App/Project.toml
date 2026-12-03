@@ -1,7 +1,7 @@
 name = "App"
 uuid = "d128dbd7-c220-4b47-8215-94b2c1b98d91"
 authors = ["Korbinian Eckstein <korbinian90@gmail.com>"]
-version = "4.10.0"
+version = "5.0.0"
 
 [deps]
 CLEARSWI = "06ae4d9b-ce5e-4813-a1b3-426e46312ec2"

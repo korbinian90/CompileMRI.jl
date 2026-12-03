@@ -69,14 +69,9 @@ Of the 37.4 MB, 22 MB is the program, 9 MB the runtime libraries it loads,
 5 MB FFTW, which clearswi uses for its Laplacian unwrapping, and 1 MB the Matlab
 wrappers and documents that also ship with the PackageCompiler bundle.
 
-The outputs were compared with the release on 42 command lines covering the
-options of all five programs (`test/data/small`, 3 echoes). 34 give
-byte-identical files, all 18 clearswi and all 8 romeo_mask command lines among
-them. The other 8 all run MCPC-3D-S or the smoothing of makehomogeneous, and
-differ in the last bits of Float32 (at most 7e-7 rad in the phase, 6e-5 Hz in
-B0). That comes from Julia 1.13 rather than from juliac: the same code, and the
-unchanged code of the release, give the same bytes as the juliac build when run
-in Julia 1.13.
+The outputs were compared on Windows with the v4.10.0 programs run in Julia 1.13: all 46 files
+of 18 command lines of romeo, mcpc3ds, makehomogeneous and romeo_mask are byte-identical, and
+compiled clearswi gives the same 278 files as CLEARSWI 1.8.0 on 14 command lines.
 
 ```bash
 julia +1.13 juliac/build.jl build/mritools
@@ -91,8 +86,13 @@ readers and a writer of fixed type, and CLEARSWI 1.9. Until those are registered
 `juliac/Project.toml` and `App/Project.toml` take them from checkouts beside this
 repository, and `build.jl` checks that both pin the same versions. The `juliac`
 workflow builds and smoke-tests the bundle on Linux, macOS and Windows. The macOS
-bundle is 32 MB. The Windows bundle is 495 MB, because the libraries beside the
-executable are not pruned yet.
+bundle is 32 MB. The Windows bundle is about 570 MB, because the libraries beside the
+executable are not pruned yet and each command is a copy of the executable. Releases
+still ship the PackageCompiler bundle; the juliac bundle is a workflow artifact for now.
+
+Both bundles, from 5.0.0 on, read the inputs into memory as Float32 whatever their type on
+disk (`--no-mmap` has no effect) and do not read NIfTI-2 files: MriResearchTools 4 reads
+NIfTI this way so that the code compiles statically.
 
 What the juliac bundle does not do yet:
 
@@ -101,9 +101,6 @@ What the juliac bundle does not do yet:
   backend by module lookup, computes a 3x3 SVD through LAPACK, which would bring
   OpenBLAS back into the bundle, and runs its kernels through KernelAbstractions.
   The bundle says so and exits instead. `--qsm-input` works.
-- Memory mapping. The inputs are read into memory as Float32, whatever their type
-  on disk.
-- NIfTI-2 input.
 - Stack traces. An error prints its message, which is enough for the errors the
   programs raise themselves.
 
