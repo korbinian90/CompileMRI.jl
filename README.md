@@ -71,7 +71,8 @@ wrappers and documents that also ship with the PackageCompiler bundle.
 
 The outputs were compared on Windows with the v4.10.0 programs run in Julia 1.13: all 46 files
 of 18 command lines of romeo, mcpc3ds, makehomogeneous and romeo_mask are byte-identical, and
-compiled clearswi gives the same 278 files as CLEARSWI 1.8.0 on 14 command lines.
+compiled clearswi gives the same voxel data in all 278 files as CLEARSWI 1.8.0 on 14
+command lines (`mip.nii` now carries the origin of the slab centres).
 
 ```bash
 julia +1.13 juliac/build.jl build/mritools
