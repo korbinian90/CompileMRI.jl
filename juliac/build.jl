@@ -53,6 +53,7 @@ const RUNTIME_LIBRARIES = ["libjulia", "libjulia-internal", "libstdc++", "libgcc
 library_name(f) = first(split(f, "."; limit=2)) # libfftw3.so.3, libfftw3.3.dylib
 # Windows has no lib directory: the libraries are beside the executable, and all kept.
 libroot = joinpath(OUT, "lib")
+Sys.iswindows() || isdir(libroot) || error("no lib folder in $OUT: the runtime libraries were not pruned")
 for (root, _, files) in (isdir(libroot) ? walkdir(libroot) : ()), f in files
     endswith(f, ".dll") && continue
     (occursin(".so", f) || occursin(".dylib", f)) && library_name(f) in RUNTIME_LIBRARIES && continue
@@ -61,7 +62,8 @@ end
 # Of the artifacts only FFTW's is used; the certificates are not. Its libraries are
 # libfftw3.so.3, libfftw3.3.dylib or libfftw3-3.dll, and the same with libfftw3f.
 artifacts = joinpath(OUT, "share", "julia", "artifacts")
-for artifact in (isdir(artifacts) ? readdir(artifacts) : String[])
+isdir(artifacts) || error("no artifacts folder in $OUT: the FFTW libraries are missing")
+for artifact in readdir(artifacts)
     dir = joinpath(artifacts, artifact)
     libdir = joinpath(dir, Sys.iswindows() ? "bin" : "lib")
     if isdir(libdir) && any(f -> startswith(f, "libfftw3"), readdir(libdir))
@@ -76,6 +78,7 @@ for artifact in (isdir(artifacts) ? readdir(artifacts) : String[])
         rm(dir; recursive=true)
     end
 end
+length(readdir(artifacts)) == 1 || error("expected exactly the FFTW artifact in $artifacts, found $(readdir(artifacts))")
 for f in readdir(joinpath(OUT, "share", "julia"))
     f == "artifacts" || rm(joinpath(OUT, "share", "julia", f); force=true, recursive=true)
 end
@@ -83,7 +86,8 @@ end
 # strip would remove the global symbols Julia looks up in the executable at
 # startup ("Image file failed consistency check") and void the signature juliac
 # gave it.
-if Sys.islinux() && Sys.which("strip") !== nothing
+Sys.islinux() && Sys.which("strip") === nothing && error("strip is needed on Linux to remove the debug information")
+if Sys.islinux()
     run(`strip $(joinpath(OUT, "bin", "mritools"))`)
     for dir in (joinpath(OUT, "lib"), artifacts), (root, _, files) in walkdir(dir), f in files
         path = joinpath(root, f)

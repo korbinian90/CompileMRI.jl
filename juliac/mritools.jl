@@ -24,6 +24,20 @@ for (uuid, name) in (("4536629a-c528-5b80-bd46-f80d51c5b363", "OpenBLAS_jll"),
     m === nothing || @eval m __init__() = nothing
 end
 
+# Artifacts are looked up in the bundle first. Otherwise the bundled FFTW is only found through
+# the default depot, which a JULIA_DEPOT_PATH without an empty entry removes, and every command
+# then fails at startup.
+let Artifacts = Base.maybe_root_module(Base.PkgId(Base.UUID("56f22d72-fd6d-98f1-02f0-08ddc0907c33"), "Artifacts"))
+    @eval Artifacts function _artifact_str(__module__, artifacts_toml, name, path_tail, artifact_dict, hash,
+                                           platform, _::Val{LazyArtifacts}) where LazyArtifacts
+        h = bytes2hex(hash.bytes)
+        for dir in [joinpath(Sys.BINDIR, "..", "share", "julia", "artifacts", h); artifacts_dirs(h)]
+            isdir(dir) && return jointail(dir, path_tail)
+        end
+        error("Artifact not found")
+    end
+end
+
 # FFTW.jl frees the plans that were finalized while it held its lock by calling
 # a method on the abstract plan type, which a compiled program cannot follow.
 # Those plans are left to the end of the process instead: a command makes a few
