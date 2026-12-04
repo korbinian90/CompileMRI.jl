@@ -1,4 +1,4 @@
-using CLEARSWI, ArgParse
+using CLEARSWI
 import Pkg
 Pkg.test("CLEARSWI")
 

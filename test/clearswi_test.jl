@@ -1,4 +1,4 @@
-using Pkg, CLEARSWI, QuantitativeSusceptibilityMappingTGV, ArgParse
+using Pkg, CLEARSWI, QuantitativeSusceptibilityMappingTGV
 Pkg.test("CLEARSWI")
 @show "test finished"
 phasefile = abspath(joinpath(@__DIR__, "data", "small", "Phase.nii"))
