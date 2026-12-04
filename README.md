@@ -87,8 +87,8 @@ readers and a writer of fixed type, and CLEARSWI 1.9. Until those are registered
 `juliac/Project.toml` and `App/Project.toml` take them from checkouts beside this
 repository, and `build.jl` checks that both pin the same versions. The `juliac`
 workflow builds and smoke-tests the bundle on Linux, macOS and Windows. The macOS
-bundle is 32 MB. The Windows bundle is about 570 MB, because the libraries beside the
-executable are not pruned yet and each command is a copy of the executable. Releases
+bundle is 32 MB, the Windows bundle 47 MB: on Windows each command is a small launcher
+that runs the one executable. Releases
 still ship the PackageCompiler bundle; the juliac bundle is a workflow artifact for now.
 
 Both bundles, from 5.0.0 on, read the inputs into memory as Float32 whatever their type on

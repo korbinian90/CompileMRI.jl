@@ -4,7 +4,7 @@
 #
 # Needs Julia 1.13 or newer. It installs the juliac app in the version below
 # (`pkg> app add JuliaC@<version>`, which puts `juliac` into ~/.julia/bin). The result is a directory with bin/mritools,
-# one link (or copy, on Windows) per command beside it, and the runtime
+# one link (a small launcher, on Windows) per command beside it, and the runtime
 # libraries it loads, and nothing else: no sysimage, no LLVM, no compiler. Only the code that is reachable from the entry point is
 # compiled, so a library that needs dynamic dispatch would fail the build
 # rather than the program.
@@ -43,22 +43,27 @@ rm(OUT; force=true, recursive=true)
 run(`$juliac --output-exe mritools --trim=safe --experimental --bundle $OUT --project $HERE $(joinpath(HERE, "mritools.jl"))`)
 
 # The bundle holds every runtime library of the Julia installation. mritools loads
-# twelve of them, measured with LD_DEBUG=libs; the rest serve Pkg, the REPL and
-# BLAS, whose initialisation mritools.jl turns off. Only the measured set is kept,
-# and FFTW, which clearswi uses, from the artifacts. On Linux the executable and
+# a dozen of them, measured with LD_DEBUG=libs on Linux and from the module list
+# of the running process on Windows; the rest serve Pkg, the REPL and BLAS, whose
+# initialisation mritools.jl turns off. Only the measured set is kept, and FFTW,
+# which clearswi uses, from the artifacts. On Linux and Windows the executable and
 # the libraries are then stripped of their debug information: Julia ships the
-# libraries unstripped, and that is 34 of their 43 MB.
-const RUNTIME_LIBRARIES = ["libjulia", "libjulia-internal", "libstdc++", "libgcc_s", "libunwind",
-                           "libz", "libzstd", "libatomic", "libopenlibm", "libpcre2-8", "libgmp", "libmpfr"]
+# libraries unstripped, and that is most of their size.
+const RUNTIME_LIBRARIES = Sys.iswindows() ?
+    ["libjulia", "libjulia-internal", "libstdc++-6", "libgcc_s_seh-1", "libwinpthread-1", "libz",
+     "libzstd-1", "libatomic-1", "libopenlibm", "libpcre2-8", "libgmp-10"] :
+    ["libjulia", "libjulia-internal", "libstdc++", "libgcc_s", "libunwind",
+     "libz", "libzstd", "libatomic", "libopenlibm", "libpcre2-8", "libgmp", "libmpfr"]
 library_name(f) = first(split(f, "."; limit=2)) # libfftw3.so.3, libfftw3.3.dylib
-# Windows has no lib directory: the libraries are beside the executable, and all kept.
-libroot = joinpath(OUT, "lib")
-Sys.iswindows() || isdir(libroot) || error("no lib folder in $OUT: the runtime libraries were not pruned")
-for (root, _, files) in (isdir(libroot) ? walkdir(libroot) : ()), f in files
-    endswith(f, ".dll") && continue
-    (occursin(".so", f) || occursin(".dylib", f)) && library_name(f) in RUNTIME_LIBRARIES && continue
-    rm(joinpath(root, f))
+# On Windows the libraries are beside the executable
+libroot = joinpath(OUT, Sys.iswindows() ? "bin" : "lib")
+isdir(libroot) || error("no folder $libroot: the runtime libraries were not pruned")
+for (root, _, files) in walkdir(libroot), f in files
+    any(ext -> occursin(ext, f), (".so", ".dylib", ".dll")) || continue
+    library_name(f) in RUNTIME_LIBRARIES || rm(joinpath(root, f))
 end
+kept = Set(library_name(f) for (_, _, files) in walkdir(libroot) for f in files)
+issubset(RUNTIME_LIBRARIES, kept) || error("runtime libraries missing in $libroot: $(setdiff(RUNTIME_LIBRARIES, kept))")
 # Of the artifacts only FFTW's is used; the certificates are not. Its libraries are
 # libfftw3.so.3, libfftw3.3.dylib or libfftw3-3.dll, and the same with libfftw3f.
 artifacts = joinpath(OUT, "share", "julia", "artifacts")
@@ -82,24 +87,47 @@ length(readdir(artifacts)) == 1 || error("expected exactly the FFTW artifact in 
 for f in readdir(joinpath(OUT, "share", "julia"))
     f == "artifacts" || rm(joinpath(OUT, "share", "julia", f); force=true, recursive=true)
 end
-# Linux only. On macOS the debug information is not linked into the binaries, and
+# On Windows strip and the C compiler come from the MinGW that juliac links with
+# (or JULIA_CC), found by asking JuliaC in its app environment.
+const MINGW = if Sys.iswindows()
+    env = joinpath(DEPOT_PATH[1], "environments", "apps", "JuliaC")
+    query = `$(Base.julia_cmd()) --startup-file=no -e "using JuliaC; print(first(JuliaC.get_compiler_cmd().exec))"`
+    dirname(readchomp(addenv(query, "JULIA_LOAD_PATH" => env)))
+end
+# Not on macOS: there the debug information is not linked into the binaries, and
 # strip would remove the global symbols Julia looks up in the executable at
 # startup ("Image file failed consistency check") and void the signature juliac
 # gave it.
-Sys.islinux() && Sys.which("strip") === nothing && error("strip is needed on Linux to remove the debug information")
+strip_tool = Sys.iswindows() ? joinpath(MINGW, "strip.exe") : Sys.which("strip")
+Sys.isapple() || (strip_tool !== nothing && isfile(strip_tool)) || error("strip is needed to remove the debug information")
 if Sys.islinux()
-    run(`strip $(joinpath(OUT, "bin", "mritools"))`)
+    run(`$strip_tool $(joinpath(OUT, "bin", "mritools"))`)
     for dir in (joinpath(OUT, "lib"), artifacts), (root, _, files) in walkdir(dir), f in files
         path = joinpath(root, f)
-        occursin(".so", f) && !islink(path) && (chmod(path, 0o755); run(`strip --strip-unneeded $path`))
+        occursin(".so", f) && !islink(path) && (chmod(path, 0o755); run(`$strip_tool --strip-unneeded $path`))
+    end
+elseif Sys.iswindows()
+    # only the debug information: the exported symbols of the executable stay
+    for dir in (joinpath(OUT, "bin"), artifacts), (root, _, files) in walkdir(dir), f in files
+        path = joinpath(root, f)
+        any(ext -> endswith(f, ext), (".exe", ".dll")) && (chmod(path, 0o755); run(`$strip_tool --strip-debug $path`))
     end
 end
 
-# One name per command: the executable dispatches on the name it is invoked by.
+# One name per command: the executable dispatches on the name it is invoked by,
+# or on its first argument, which is what the Windows launcher passes.
 const COMMANDS = ["romeo", "clearswi", "romeo_mask", "mcpc3ds", "makehomogeneous"]
-for command in COMMANDS
-    target = joinpath(OUT, "bin", Sys.iswindows() ? command * ".exe" : command)
-    Sys.iswindows() ? cp(joinpath(OUT, "bin", exe), target) : symlink(exe, target)
+if Sys.iswindows()
+    launcher = joinpath(OUT, "bin", "launcher.exe")
+    run(`$(joinpath(MINGW, "gcc.exe")) -O2 -s -municode -o $launcher $(joinpath(HERE, "launcher.c"))`)
+    for command in COMMANDS
+        cp(launcher, joinpath(OUT, "bin", command * ".exe"))
+    end
+    rm(launcher)
+else
+    for command in COMMANDS
+        symlink(exe, joinpath(OUT, "bin", command))
+    end
 end
 
 # The same documents and Matlab wrappers as the PackageCompiler bundle
