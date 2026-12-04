@@ -92,14 +92,17 @@ end
 const MINGW = if Sys.iswindows()
     env = joinpath(DEPOT_PATH[1], "environments", "apps", "JuliaC")
     query = `$(Base.julia_cmd()) --startup-file=no -e "using JuliaC; print(first(JuliaC.get_compiler_cmd().exec))"`
-    dirname(readchomp(addenv(query, "JULIA_LOAD_PATH" => env)))
+    cc = readchomp(addenv(query, "JULIA_LOAD_PATH" => env))
+    path = isabspath(cc) ? cc : Sys.which(cc)
+    path === nothing && error("the C compiler juliac uses, $cc, is not found")
+    dirname(path)
 end
 # Not on macOS: there the debug information is not linked into the binaries, and
 # strip would remove the global symbols Julia looks up in the executable at
 # startup ("Image file failed consistency check") and void the signature juliac
 # gave it.
 strip_tool = Sys.iswindows() ? joinpath(MINGW, "strip.exe") : Sys.which("strip")
-Sys.isapple() || (strip_tool !== nothing && isfile(strip_tool)) || error("strip is needed to remove the debug information")
+Sys.isapple() || (strip_tool !== nothing && isfile(strip_tool)) || error("strip is needed to remove the debug information, not found at $strip_tool")
 if Sys.islinux()
     run(`$strip_tool $(joinpath(OUT, "bin", "mritools"))`)
     for dir in (joinpath(OUT, "lib"), artifacts), (root, _, files) in walkdir(dir), f in files

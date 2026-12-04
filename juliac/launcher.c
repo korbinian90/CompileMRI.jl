@@ -11,18 +11,38 @@
 // Ctrl-C reaches both processes; the launcher ignores it and waits for mritools.
 static BOOL WINAPI ignore(DWORD type) { (void)type; return TRUE; }
 
-int wmain(void) {
-    wchar_t self[MAX_PATH];
-    DWORD n = GetModuleFileNameW(NULL, self, MAX_PATH);
-    if (n == 0 || n == MAX_PATH) return 127;
+static int fail(const wchar_t *what) {
+    fwprintf(stderr, L"mritools launcher: %ls (error %lu)\n", what, GetLastError());
+    return 127;
+}
 
-    // folder and command name (file name without .exe)
+static wchar_t *alloc(size_t n) { return HeapAlloc(GetProcessHeap(), 0, n * sizeof(wchar_t)); }
+
+int wmain(void) {
+    // the full path of this program, however long
+    DWORD size = 1024, n;
+    wchar_t *self;
+    for (;;) {
+        if (!(self = alloc(size))) return fail(L"out of memory");
+        n = GetModuleFileNameW(NULL, self, size);
+        if (n == 0) return fail(L"cannot find its own path");
+        if (n < size) break;
+        HeapFree(GetProcessHeap(), 0, self);
+        size *= 2;
+    }
+
+    // folder and command name: the file name without .exe, in lower case, since
+    // cmd.exe passes the name as typed (ROMEO.EXE is romeo)
     wchar_t *name = wcsrchr(self, L'\\') + 1;
-    wchar_t command[MAX_PATH];
+    size_t len = wcslen(self) + 32;
+    wchar_t *command = alloc(len), *exe = alloc(len);
+    if (!command || !exe) return fail(L"out of memory");
     wcscpy(command, name);
     wchar_t *dot = wcsrchr(command, L'.');
     if (dot) *dot = 0;
+    CharLowerW(command);
     *name = 0;
+    swprintf(exe, len, L"%lsmritools.exe", self);
 
     // the arguments after the program name, as typed
     const wchar_t *args = GetCommandLineW();
@@ -32,21 +52,24 @@ int wmain(void) {
     } else {
         while (*args && *args != L' ' && *args != L'\t') args++;
     }
+    len = wcslen(exe) + wcslen(command) + wcslen(args) + 8;
+    wchar_t *line = alloc(len);
+    if (!line) return fail(L"out of memory");
+    swprintf(line, len, L"\"%ls\" %ls%ls", exe, command, args);
 
-    size_t len = wcslen(self) + wcslen(command) + wcslen(args) + 32;
-    wchar_t *line = HeapAlloc(GetProcessHeap(), 0, len * sizeof(wchar_t));
-    if (!line) return 127;
-    swprintf(line, len, L"\"%lsmritools.exe\" %ls%ls", self, command, args);
-
-    wchar_t exe[MAX_PATH + 16];
-    swprintf(exe, MAX_PATH + 16, L"%lsmritools.exe", self);
+    // mritools runs in a job that ends with the launcher, so that killing the
+    // launcher (a timeout, End task) does not leave mritools running
+    HANDLE job = CreateJobObjectW(NULL, NULL);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {0};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if (job) SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
 
     STARTUPINFOW si = {sizeof(si)};
     PROCESS_INFORMATION pi;
-    if (!CreateProcessW(exe, line, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi)) {
-        fwprintf(stderr, L"%ls: cannot start %ls (error %lu)\n", command, exe, GetLastError());
-        return 127;
-    }
+    if (!CreateProcessW(exe, line, NULL, NULL, TRUE, CREATE_SUSPENDED, NULL, NULL, &si, &pi))
+        return fail(L"cannot start mritools.exe beside it");
+    if (job) AssignProcessToJobObject(job, pi.hProcess);
+    ResumeThread(pi.hThread);
     SetConsoleCtrlHandler(ignore, TRUE);
     WaitForSingleObject(pi.hProcess, INFINITE);
     DWORD code = 1;
