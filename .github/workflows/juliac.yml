@@ -32,7 +32,7 @@ jobs:
       matrix:
         # Linux is the one measured so far. macOS and Windows are here to find
         # out whether juliac and the pruning in build.jl work there at all.
-        os: [ubuntu-22.04, macos-14, windows-2025]
+        os: [ubuntu-22.04, macos-15, windows-2025]
     defaults:
       run:
         shell: bash
