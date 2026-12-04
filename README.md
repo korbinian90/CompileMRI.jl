@@ -93,7 +93,9 @@ still ship the PackageCompiler bundle; the juliac bundle is a workflow artifact 
 
 Both bundles, from 5.0.0 on, read the inputs into memory as Float32 whatever their type on
 disk (`--no-mmap` has no effect) and do not read NIfTI-2 files: MriResearchTools 4 reads
-NIfTI this way so that the code compiles statically.
+NIfTI this way so that the code compiles statically. For memory-mapped or NIfTI-2 input,
+use the Julia packages: `readphase` and `readmag` of MriResearchTools read through
+NIfTI.jl and memory-map with `mmap=true`.
 
 What the juliac bundle does not do yet:
 

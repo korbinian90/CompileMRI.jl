@@ -19,7 +19,8 @@ const OPTIONS = [
         artefacts (requires >= 3 echoes)."""; nargs=:none),
     CLI.Option("--write-phase-offsets", "", """Saves the estimated phase offsets to the output folder."""; nargs=:none),
     CLI.Option("--no-mmap", "-N", """Has no effect: the inputs are always read into memory.
-        Kept so that existing command lines still work."""; nargs=:none),
+        Kept so that existing command lines still work. For memory-mapped input, use
+        MriResearchTools in Julia (`readphase(file; mmap=true)`)."""; nargs=:none),
     CLI.Option("--no-phase-rescale", "", """Deactivate automatic rescaling of phase images. By
         default the input phase is rescaled to the range [-π;π]."""; nargs=:none),
     CLI.Option("--fix-ge-phase", "", """GE systems write corrupted phase output (slice jumps).
