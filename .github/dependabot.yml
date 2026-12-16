@@ -11,3 +11,13 @@ updates:
       github-actions:
         patterns:
           - "*"
+  - package-ecosystem: "julia"
+    directories:
+      - "/"
+      - "/test"
+    schedule:
+      interval: "monthly"
+    groups:
+      julia:
+        patterns:
+          - "*"
