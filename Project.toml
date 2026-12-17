@@ -10,6 +10,6 @@ Pkg = "44cfe95a-1eb2-52ea-b672-e2afdf69b78f"
 
 [compat]
 PackageCompiler = "2.2"
-Patchelf_jll = "0.17, 0.18"
+Patchelf_jll = "0.17, 0.18, 0.19"
 Pkg = "1"
 julia = "1.10"
