@@ -1,4 +1,4 @@
-using ROMEO, ArgParse
+using ROMEO, MriResearchTools
 import Pkg
 Pkg.test("ROMEO")
 
