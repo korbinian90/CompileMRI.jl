@@ -9,14 +9,6 @@ MriResearchTools = "557dad86-b9bd-4533-8525-1a39684d020f"
 QuantitativeSusceptibilityMappingTGV = "bd393529-335a-4aed-902f-5de61cc7ff49"
 ROMEO = "1ea8258b-a15d-4adb-ad20-01632f467a84"
 
-# Until the pinned versions are registered they come from checkouts beside
-# this repository. Remove this table once they are.
-[sources]
-CLEARSWI = {path = "../../CLEARSWI.jl"}
-MriResearchTools = {path = "../../MriResearchTools.jl"}
-QuantitativeSusceptibilityMappingTGV = {path = "../../QuantitativeSusceptibilityMappingTGV.jl"}
-ROMEO = {path = "../../ROMEO.jl"}
-
 [compat]
 CLEARSWI = "=1.9.0"
 MriResearchTools = "=4.0.0"

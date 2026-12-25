@@ -2,12 +2,6 @@ name: juliac
 # Builds mritools as a statically compiled program with juliac (Julia 1.13) and
 # smoke-tests every command. The PackageCompiler bundle in compile.yml is what a
 # release ships; this is the path towards small binaries.
-#
-# Until MriResearchTools 4, ROMEO 2 and CLEARSWI 1.9 are registered, the
-# [sources] table of juliac/Project.toml takes them from checkouts beside this
-# repository, so the job checks out all four side by side. The libraries come
-# from the branch of the same name as this one when it exists, else from their
-# default branch.
 on:
   pull_request:
     paths:
@@ -38,32 +32,16 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: CompileMRI.jl
-      - name: Check out the libraries beside it
-        env:
-          BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: |
-          set -euo pipefail
-          for repo in MriResearchTools.jl ROMEO.jl CLEARSWI.jl; do
-            url="https://github.com/korbinian90/$repo"
-            if git ls-remote --exit-code --heads "$url" "$BRANCH" >/dev/null; then
-              git clone --depth 1 --branch "$BRANCH" "$url" "$repo"
-            else
-              git clone --depth 1 "$url" "$repo"
-            fi
-            echo "$repo: $(git -C "$repo" rev-parse --abbrev-ref HEAD) $(git -C "$repo" rev-parse --short HEAD)"
-          done
       - uses: julia-actions/setup-julia@fa02766e078afaaf09b14210362cee14137e6a32 # v3.0.2
         with:
           version: ${{ inputs.julia_version || '1.13' }}
       - name: Build
-        run: julia --color=yes CompileMRI.jl/juliac/build.jl build/mritools
+        run: julia --color=yes juliac/build.jl build/mritools
       - name: Smoke test
         run: |
           set -euo pipefail
           bin=build/mritools/bin
-          data=CompileMRI.jl/test/data/small
+          data=test/data/small
           $bin/mritools --version
           $bin/mritools romeo --version
           $bin/romeo $data/Phase.nii -m $data/Mag.nii -t "[4,8,12]" -o out/romeo -v

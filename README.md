@@ -83,9 +83,8 @@ build/mritools/bin/mritools clearswi --help
 `build.jl` installs the `juliac` app on first use. It needs the versions pinned in
 `juliac/Project.toml`, the first whose code compiles statically: ROMEO 2,
 MriResearchTools 4 with its own command line parser in place of ArgParse and NIfTI
-readers and a writer of fixed type, and CLEARSWI 1.9. Until those are registered,
-`juliac/Project.toml` and `App/Project.toml` take them from checkouts beside this
-repository, and `build.jl` checks that both pin the same versions. The `juliac`
+readers and a writer of fixed type, and CLEARSWI 1.9. `build.jl` checks that
+`App/Project.toml` pins the same versions. The `juliac`
 workflow builds and smoke-tests the bundle on Linux, macOS and Windows. The macOS
 bundle is 32 MB, the Windows bundle 47 MB: on Windows each command is a small launcher
 that runs the one executable. Releases
