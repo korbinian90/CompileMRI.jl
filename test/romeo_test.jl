@@ -1,4 +1,4 @@
-using Pkg, ROMEO, ArgParse
+using Pkg, ROMEO, MriResearchTools
 Pkg.test("ROMEO")
 @show "test finished"
 phasefile = abspath(joinpath(@__DIR__, "data", "small", "Phase.nii"))
