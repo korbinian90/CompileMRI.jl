@@ -89,6 +89,16 @@ jobs:
         if: ${{ matrix.container == '' }}
         run: julia --color=yes --project=@. -e 'using CompileMRI; compile()'
 
+      - name: Add swap for the system image
+        # The system image needs more memory than the runner has.
+        if: ${{ runner.os == 'Linux' }}
+        run: |
+          sudo fallocate -l 12G /mnt/swapfile2
+          sudo chmod 600 /mnt/swapfile2
+          sudo mkswap /mnt/swapfile2
+          sudo swapon /mnt/swapfile2
+          free -m
+
       - name: Compile in ${{ matrix.container }}
         if: ${{ matrix.container != '' }}
         run: |
