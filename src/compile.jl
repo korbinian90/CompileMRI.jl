@@ -10,7 +10,7 @@ function compile(path="compiled";
 
     apppath = joinpath(dirname(@__DIR__), "App")
     executables=[c=>c for c in apps]
-    create_app(apppath, path; executables, filter_stdlibs, precompile_execution_file, include_transitive_dependencies, sysimage_build_args, kw...)
+    create_app(apppath, path; executables, filter_stdlibs, precompile_execution_file, include_transitive_dependencies, sysimage_build_args, cpu_target, kw...)
     prefer_bundled_libraries(path)
 
     for app in apps
