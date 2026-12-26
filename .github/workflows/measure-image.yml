@@ -8,21 +8,17 @@ permissions:
   contents: read
 jobs:
   measure:
-    name: ${{ matrix.apps }} packages - ${{ matrix.exe }}
+    name: patched ${{ matrix.patched }} - ${{ matrix.targets }}
     runs-on: ubuntu-22.04
     timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {apps: old, exe: all}
-          - {apps: new, exe: all}
-          - {apps: new, exe: none}
-          - {apps: new, exe: romeo}
-          - {apps: new, exe: clearswi}
-          - {apps: new, exe: mcpc3ds}
-          - {apps: new, exe: makehomogeneous}
-          - {apps: new, exe: romeo_mask}
+          - {patched: 'CLEARSWI', targets: 'generic'}
+          - {patched: 'CLEARSWI ROMEO', targets: 'generic'}
+          - {patched: 'CLEARSWI ROMEO MriResearchTools', targets: 'generic'}
+          - {patched: 'CLEARSWI ROMEO MriResearchTools', targets: 'generic;sandybridge,-xsaveopt,clone_all;haswell,-rdrnd,base(1)'}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,14 +29,18 @@ jobs:
           arch: x64
       - name: Select the packages
         run: |
-          if [ '${{ matrix.apps }}' = old ]; then git checkout v4.11.0 -- App test; fi
           sed -i '/Pkg.test/d' test/clearswi_test.jl
           julia --project=. -e 'using Pkg; Pkg.add(name="PackageCompiler", version="2.4.7")'
-          julia --project=App -e 'using Pkg; Pkg.instantiate()'
+          for n in ${{ matrix.patched }}; do
+            v=$(sed -nE "s/^$n = \"=(.*)\"/\\1/p" App/Project.toml)
+            git clone -q --depth 1 -b "v$v" "https://github.com/korbinian90/$n.jl" "$RUNNER_TEMP/$n"
+            python3 .github/measure_patches.py "$n" "$RUNNER_TEMP/$n"
+          done
+          julia --project=App -e 'using Pkg; Pkg.develop([PackageSpec(path=p) for p in ARGS])' $(for n in ${{ matrix.patched }}; do echo "$RUNNER_TEMP/$n"; done)
           sudo fallocate -l 12G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
       - name: Build
         env:
-          EXE: ${{ matrix.exe }}
+          TARGETS: ${{ matrix.targets }}
         run: |
           (
             max=0
@@ -51,19 +51,9 @@ jobs:
               done
             done
           ) | awk '{n=$NF; if (n>last+250) {print; fflush(); last=n}}' &
-          echo 'using App' > /tmp/load.jl
           cat > /tmp/measure.jl <<'J'
           using CompileMRI, PackageCompiler
-          exe = ENV["EXE"]
-          if exe == "all"
-              compile(; cpu_target="generic")
-          elseif exe == "none"
-              mkpath("compiled/lib/julia")
-              create_sysimage(["App"]; project="App", sysimage_path="compiled/lib/julia/sys.so", incremental=false, filter_stdlibs=true,
-                  cpu_target="generic", sysimage_build_args=`--strip-metadata`, precompile_execution_file="/tmp/load.jl")
-          else # only what this command reaches
-              compile(; cpu_target="generic", apps=[exe], precompile_execution_file="/tmp/load.jl")
-          end
+          compile(; cpu_target=ENV["TARGETS"])
           J
           julia --project=. /tmp/measure.jl
           ls -l compiled/lib/julia/sys.so
