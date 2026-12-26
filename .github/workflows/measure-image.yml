@@ -1,0 +1,87 @@
+# Temporary: memory and time of the system image step, one change at a time.
+name: Measure image
+on:
+  push:
+    branches: ['claude/compile-memory-5.0.0-20261226']
+    paths: ['.github/workflows/measure-image.yml']
+permissions:
+  contents: read
+jobs:
+  measure:
+    name: ${{ matrix.os }} - ${{ matrix.apps }} packages - PackageCompiler ${{ matrix.pc }} - ${{ matrix.targets }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-2025]
+        include_id: [A, B, C, D, E, F]
+        include:
+          - {include_id: A, apps: old, pc: 2.4.5, targets: default}
+          - {include_id: B, apps: old, pc: 2.4.7, targets: default}
+          - {include_id: C, apps: new, pc: 2.4.5, targets: default}
+          - {include_id: D, apps: new, pc: 2.4.7, targets: default}
+          - {include_id: E, apps: new, pc: 2.4.7, targets: 'generic;sandybridge,-xsaveopt,clone_all;haswell,-rdrnd,base(1)'}
+          - {include_id: F, apps: new, pc: 2.4.7, targets: generic}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
+        with:
+          version: '1.10'
+          arch: x64
+      - name: Select the packages
+        shell: bash
+        run: |
+          if [ '${{ matrix.apps }}' = old ]; then git checkout v4.11.0 -- App test; fi
+          # the package tests run in a process that is not traced
+          sed -i '/Pkg.test/d' test/clearswi_test.jl
+          julia --project=. -e 'using Pkg; Pkg.add(name="PackageCompiler", version="${{ matrix.pc }}"); Pkg.status()'
+          julia --project=App -e 'using Pkg; Pkg.instantiate(); Pkg.status(mode=PKGMODE_MANIFEST)' | grep -E 'CLEARSWI|ROMEO|MriResearch|TGV|LLVM|NIfTI|Kernel'
+          echo 'using CompileMRI; t = ENV["TARGETS"]; t == "default" ? compile() : compile(; cpu_target=t)' > "$RUNNER_TEMP/measure.jl"
+      - name: Add swap (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          free -m; df -h / /mnt
+          sudo fallocate -l 12G /mnt/swap2 && sudo chmod 600 /mnt/swap2 && sudo mkswap /mnt/swap2 && sudo swapon /mnt/swap2
+          free -m; nproc; grep -m1 'model name' /proc/cpuinfo
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
+        env:
+          TARGETS: ${{ matrix.targets }}
+        shell: bash
+        run: |
+          (
+            max=0
+            while sleep 5; do
+              for p in $(pgrep -f -- '--output-o' || true); do
+                m=$(awk '/^VmRSS|^VmSwap/{s+=$2} END{print int(s/1024)}' /proc/$p/status 2>/dev/null || echo 0)
+                [ "${m:-0}" -gt "$max" ] && max=$m && echo "$(date +%T) image process RSS+swap MB $max"
+              done
+            done
+          ) | awk '{n=$NF; if (n>last+250) {print; fflush(); last=n}}' &
+          julia --project=. "$RUNNER_TEMP/measure.jl"
+          ls -l compiled/lib/julia/sys.so
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        env:
+          TARGETS: ${{ matrix.targets }}
+        run: |
+          $o = Get-CimInstance Win32_OperatingSystem
+          "RAM MB {0}, commit limit MB {1}" -f [int]($o.TotalVisibleMemorySize/1KB), [int]($o.TotalVirtualMemorySize/1KB)
+          (Get-CimInstance Win32_Processor).Name
+          $job = Start-ThreadJob {
+            $max = 0
+            while ($true) {
+              Start-Sleep 5
+              $m = (Get-Process julia -ErrorAction SilentlyContinue | Measure-Object PeakPagedMemorySize64 -Maximum).Maximum / 1MB
+              if ($m -gt $max + 250) { $max = $m; [Console]::Out.WriteLine("{0:HH:mm:ss} image process peak commit MB {1}", (Get-Date), [int]$m) }
+            }
+          }
+          julia --project=. "$env:RUNNER_TEMP/measure.jl"
+          $code = $LASTEXITCODE
+          Stop-Job $job
+          Get-ChildItem compiled/lib/julia/sys.* -ErrorAction SilentlyContinue | Format-Table Name, Length
+          Get-ChildItem compiled/bin/sys.* -ErrorAction SilentlyContinue | Format-Table Name, Length
+          exit $code
