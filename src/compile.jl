@@ -5,6 +5,7 @@ function compile(path="compiled";
         include_transitive_dependencies=false,
         # Halves sys.so. Not --strip-ir, which breaks the binaries. Segfaults on Julia 1.12.
         sysimage_build_args=`--strip-metadata`,
+        cpu_target=app_cpu_target(),
         kw...)
 
     apppath = joinpath(dirname(@__DIR__), "App")
@@ -22,4 +23,11 @@ function compile(path="compiled";
 
     printstyled("Success! $(uppercase.(apps)) compiled and tested!\n"; color=:green)
     @warn("Relocatability has to be tested manually!")
+end
+
+# Every x86_64 target adds a copy of the compiled code, and with it memory and time for the
+# system image. The default list of PackageCompiler differs between its versions.
+function app_cpu_target()
+    Sys.ARCH === :x86_64 || return PackageCompiler.default_app_cpu_target()
+    return "generic;sandybridge,-xsaveopt,clone_all;haswell,-rdrnd,base(1)"
 end
