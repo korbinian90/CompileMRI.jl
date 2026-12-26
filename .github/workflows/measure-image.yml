@@ -8,21 +8,18 @@ permissions:
   contents: read
 jobs:
   measure:
-    name: ${{ matrix.os }} - ${{ matrix.apps }} packages - PackageCompiler ${{ matrix.pc }} - ${{ matrix.targets }}
+    name: ${{ matrix.os }} - ${{ matrix.apps }} packages - PackageCompiler ${{ matrix.pc }} - ${{ matrix.targets }} - image threads '${{ matrix.threads }}'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, windows-2025]
-        include_id: [A, B, C, D, E, F]
+        include_id: [G, I, K]
         include:
-          - {include_id: A, apps: old, pc: 2.4.5, targets: default}
-          - {include_id: B, apps: old, pc: 2.4.7, targets: default}
-          - {include_id: C, apps: new, pc: 2.4.5, targets: default}
-          - {include_id: D, apps: new, pc: 2.4.7, targets: default}
-          - {include_id: E, apps: new, pc: 2.4.7, targets: 'generic;sandybridge,-xsaveopt,clone_all;haswell,-rdrnd,base(1)'}
-          - {include_id: F, apps: new, pc: 2.4.7, targets: generic}
+          - {include_id: G, apps: new, pc: 2.4.7, threads: '1', targets: 'generic;sandybridge,-xsaveopt,clone_all;haswell,-rdrnd,base(1)'}
+          - {include_id: I, apps: new, pc: 2.4.7, threads: '', targets: 'generic;haswell,-rdrnd,clone_all'}
+          - {include_id: K, apps: patched, pc: 2.4.7, threads: '', targets: 'generic;sandybridge,-xsaveopt,clone_all;haswell,-rdrnd,base(1)'}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,6 +36,24 @@ jobs:
           sed -i '/Pkg.test/d' test/clearswi_test.jl
           julia --project=. -e 'using Pkg; Pkg.add(name="PackageCompiler", version="${{ matrix.pc }}"); Pkg.status()'
           julia --project=App -e 'using Pkg; Pkg.instantiate(); Pkg.status(mode=PKGMODE_MANIFEST)' | grep -E 'CLEARSWI|ROMEO|MriResearch|TGV|LLVM|NIfTI|Kernel'
+          # one type each for echo times, scaling strength and QSM mask in the static command line
+          if [ '${{ matrix.apps }}' = patched ]; then
+            git clone -q --depth 1 -b v1.9.0 https://github.com/korbinian90/CLEARSWI.jl "$RUNNER_TEMP/CLEARSWI"
+            python - "$RUNNER_TEMP/CLEARSWI/src/cli.jl" <<'PY'
+          import sys
+          p = sys.argv[1]; s = open(p, encoding='utf-8').read()
+          def sub(a, b):
+              global s
+              assert s.count(a) == 1, a
+              s = s.replace(a, b)
+          sub("function _clearswi(opts, mag, phase, hdr, TEs, phase_options", "_clearswi(opts, mag, phase, hdr, TEs::Vector{Int}, rest...) = _clearswi(opts, mag, phase, hdr, Float64.(TEs), rest...)\nfunction _clearswi(opts, mag, phase, hdr, TEs, phase_options")
+          sub("return _swiphase(opts, data, o, parse(Float32, opts.phase_scaling_strength))", "return _swiphase(opts, data, o, parse(Float64, opts.phase_scaling_strength))")
+          sub("    return _swiphase(opts, data, o, strength)\nend", "    return _swiphase(opts, data, o, Float64(strength))\nend")
+          sub("PhaseOptions(o::PhaseSettings, strength, qsm_mask) = PhaseOptions(", "PhaseOptions(o::PhaseSettings, strength, qsm_mask) = PhaseOptions{Vector{Float64},typeof(strength),Union{Nothing,BitArray{3}}}(")
+          open(p, 'w', encoding='utf-8', newline='\n').write(s)
+          PY
+            julia --project=App -e 'using Pkg; Pkg.develop(path=ARGS[1])' "$RUNNER_TEMP/CLEARSWI"
+          fi
           echo 'using CompileMRI; t = ENV["TARGETS"]; t == "default" ? compile() : compile(; cpu_target=t)' > "$RUNNER_TEMP/measure.jl"
       - name: Add swap (Linux)
         if: runner.os == 'Linux'
@@ -50,8 +65,10 @@ jobs:
         if: runner.os == 'Linux'
         env:
           TARGETS: ${{ matrix.targets }}
+          THREADS: ${{ matrix.threads }}
         shell: bash
         run: |
+          if [ -n "$THREADS" ]; then export JULIA_IMAGE_THREADS=$THREADS; fi
           (
             max=0
             while sleep 5; do
@@ -67,21 +84,25 @@ jobs:
         if: runner.os == 'Windows'
         env:
           TARGETS: ${{ matrix.targets }}
+          THREADS: ${{ matrix.threads }}
         run: |
           $o = Get-CimInstance Win32_OperatingSystem
           "RAM MB {0}, commit limit MB {1}" -f [int]($o.TotalVisibleMemorySize/1KB), [int]($o.TotalVirtualMemorySize/1KB)
           (Get-CimInstance Win32_Processor).Name
-          $job = Start-ThreadJob {
-            $max = 0
-            while ($true) {
-              Start-Sleep 5
-              $m = (Get-Process julia -ErrorAction SilentlyContinue | Measure-Object PeakPagedMemorySize64 -Maximum).Maximum / 1MB
-              if ($m -gt $max + 250) { $max = $m; [Console]::Out.WriteLine("{0:HH:mm:ss} image process peak commit MB {1}", (Get-Date), [int]$m) }
-            }
+          if ($env:THREADS) { $env:JULIA_IMAGE_THREADS = $env:THREADS }
+          @'
+          $max = 0
+          while ($true) {
+            Start-Sleep 5
+            $m = (Get-Process julia -ErrorAction SilentlyContinue | Measure-Object PeakPagedMemorySize64 -Maximum).Maximum / 1MB
+            if ($m -gt $max + 100) { $max = $m; "{0:HH:mm:ss} image process peak commit MB {1}" -f (Get-Date), [int]$m | Add-Content "$env:RUNNER_TEMP/mem.txt" }
           }
+          '@ | Set-Content "$env:RUNNER_TEMP/mem.ps1"
+          $sampler = Start-Process pwsh -ArgumentList '-File', "$env:RUNNER_TEMP/mem.ps1" -PassThru
           julia --project=. "$env:RUNNER_TEMP/measure.jl"
           $code = $LASTEXITCODE
-          Stop-Job $job
+          Stop-Process -Id $sampler.Id
+          Get-Content "$env:RUNNER_TEMP/mem.txt" -Tail 8
           Get-ChildItem compiled/lib/julia/sys.* -ErrorAction SilentlyContinue | Format-Table Name, Length
           Get-ChildItem compiled/bin/sys.* -ErrorAction SilentlyContinue | Format-Table Name, Length
           exit $code
