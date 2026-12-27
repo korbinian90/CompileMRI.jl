@@ -167,7 +167,7 @@ const CASES = Dict(
     $PM --qsm --qsm-mask @mask -e [1,2]
     -p @phase1 -m @mag1 -t 20 --qsm --writesteps steps
     -p @phase_i16 -m @mag_i16 -t 4,8,12 --qsm --phase-scaling-type positive
-    ! -p @phase1 -m @mag1 --qsm
+    -p @phase1 -m @mag1 --qsm
     $PM -e 2
     $PM -e [1,2]
     $PM -e [1,3] --unwrapping-algorithm romeo --writesteps steps
@@ -448,9 +448,10 @@ function run_julia(command, args, dir)
 end
 
 # Julia frames a warning and adds where it comes from, a compiled program does not.
-# TGV QSM reports its progress with the time that is left.
+# TGV QSM prints the number of threads, and its progress with the time that is left.
 function clean(text)
     text = replace(replace(text, "\r\n" => "\n"), r"\rTGV iteration [^\r\n]*\n?" => "")
+    text = replace(text, r"^Using \d+ CPU threads$"m => "Using CPU threads")
     lines = split(text, '\n')
     lines = filter(l -> !startswith(l, "└ @"), lines)
     return join((replace(l, r"^[┌│└] ?" => "") for l in lines), '\n')
