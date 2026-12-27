@@ -3,7 +3,8 @@
 #     julia juliac/build.jl [output directory]
 #
 # Needs Julia 1.13 or newer. It installs the juliac app in the version below
-# (`pkg> app add JuliaC@<version>`, which puts `juliac` into ~/.julia/bin). The result is a directory with bin/mritools,
+# (`pkg> app add JuliaC@<version>`, which puts `juliac` into ~/.julia/bin).
+# JULIA_CPU_TARGET overrides the CPUs it compiles for. The result is a directory with bin/mritools,
 # one link (a small launcher, on Windows) per command beside it, and the runtime
 # libraries it loads, and nothing else: no sysimage, no LLVM, no compiler. Only the code that is reachable from the entry point is
 # compiled, so a library that needs dynamic dispatch would fail the build
@@ -40,7 +41,21 @@ if isdir(OUT) && !isempty(readdir(OUT)) && !isfile(joinpath(OUT, "bin", exe))
     error("$OUT is neither empty nor an earlier mritools build; give a new or empty directory")
 end
 rm(OUT; force=true, recursive=true)
-run(`$juliac --output-exe mritools --trim=safe --experimental --bundle $OUT --project $HERE $(joinpath(HERE, "mritools.jl"))`)
+
+# The CPUs to compile for. Without it juliac compiles for the CPU of the build
+# machine, and the program stops at startup on a CPU that lacks one of its
+# features. On x86 these are the targets of the PackageCompiler bundle: the
+# program picks the best one for the CPU it runs on. Every Mac with Apple
+# silicon runs code for the M1.
+const CPU_TARGET = get(ENV, "JULIA_CPU_TARGET") do
+    Sys.ARCH === :x86_64 && return "generic;sandybridge,-xsaveopt,clone_all;haswell,-rdrnd,base(1)"
+    Sys.isapple() && return "apple-m1"
+    error("no CPU target known for $(Sys.ARCH), set JULIA_CPU_TARGET")
+end
+println("compiling for $CPU_TARGET")
+# In a temporary directory, where the linker leaves an import library on Windows
+juliac_cmd = `$juliac --output-exe mritools --trim=safe --experimental --bundle $OUT --project $HERE $(joinpath(HERE, "mritools.jl"))`
+run(addenv(Cmd(juliac_cmd; dir=mktempdir()), "JULIA_CPU_TARGET" => CPU_TARGET))
 
 # The bundle holds every runtime library of the Julia installation. mritools loads
 # a dozen of them, measured with LD_DEBUG=libs on Linux and from the module list

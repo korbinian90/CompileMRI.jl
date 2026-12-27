@@ -1,0 +1,101 @@
+name: CPU targets
+# Temporary: size, speed and portability of the juliac bundle by CPU target
+on:
+  push:
+    paths: ['.github/workflows/cpu-targets.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: native, target: 'native'}
+          - {name: generic, target: 'generic'}
+          - {name: haswell, target: 'haswell,-rdrnd'}
+          - {name: generic-haswell, target: 'generic;haswell,-rdrnd,clone_all'}
+          - {name: packagecompiler, target: 'generic;sandybridge,-xsaveopt,clone_all;haswell,-rdrnd,base(1)'}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: julia-actions/setup-julia@fa02766e078afaaf09b14210362cee14137e6a32 # v3.0.2
+        with:
+          version: '1.13'
+      - name: Build
+        env:
+          JULIA_CPU_TARGET: ${{ matrix.target }}
+        run: |
+          grep -m1 'model name' /proc/cpuinfo
+          /usr/bin/time -v julia --color=yes juliac/build.jl build/${{ matrix.name }}
+          ls -l build/${{ matrix.name }}/bin/mritools
+          tar -C build -cJf ${{ matrix.name }}.tar.xz ${{ matrix.name }}
+          ls -l ${{ matrix.name }}.tar.xz
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: target-${{ matrix.name }}
+          path: ${{ matrix.name }}.tar.xz
+  measure:
+    needs: build
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: target-*
+          merge-multiple: true
+      - name: Extract
+        run: |
+          grep -m1 'model name' /proc/cpuinfo
+          for f in *.tar.xz; do tar -xf "$f"; ls -l "$f" "${f%.tar.xz}/bin/mritools"; done
+          sudo apt-get install -y qemu-user >/dev/null
+      - name: Which CPUs can run it
+        run: |
+          for f in *.tar.xz; do b=${f%.tar.xz}; for cpu in Nehalem SandyBridge Haswell Skylake-Client EPYC-Rome; do
+            echo "== $b on $cpu"
+            rm -rf q
+            timeout 300 qemu-x86_64 -cpu $cpu $b/bin/mritools romeo -p test/data/small/Phase.nii -m test/data/small/Mag.nii -t 4,8,12 -o q 2>&1 | grep -v 'TCG doesn' | head -3 || true
+            if test -s q/unwrapped.nii; then md5sum q/unwrapped.nii; fi
+          done; done
+      - name: Speed
+        shell: python3 -I {0}
+        run: |
+          import struct, subprocess, time, os, glob
+          def tile(src, dst, k):
+              b = open(src, 'rb').read()
+              nx, ny, nz, ne = struct.unpack('<4h', b[42:50])
+              off = int(struct.unpack('<f', b[108:112])[0])
+              v = nx*ny*4
+              out = bytearray()
+              for e in range(ne):
+                  slices = []
+                  for z in range(nz):
+                      s = b[off + (e*nz + z)*v:off + (e*nz + z + 1)*v]
+                      rows = b''.join(s[y*nx*4:(y+1)*nx*4]*k for y in range(ny))
+                      slices.append(rows*k)
+                  out += b''.join(slices)*2
+              h = bytearray(b[:off]); struct.pack_into('<4h', h, 42, nx*k, ny*k, nz*2, ne)
+              open(dst, 'wb').write(bytes(h) + bytes(out))
+          tile('test/data/small/Phase.nii', 'P.nii', 5); tile('test/data/small/Mag.nii', 'M.nii', 5)
+          print('size', os.path.getsize('P.nii'))
+          names = [f[:-7] for f in sorted(glob.glob('*.tar.xz'))]
+          cmds = {'romeo': '-p P.nii -m M.nii -t 4,8,12 -B', 'clearswi': '-p P.nii -m M.nii -t 4,8,12',
+                  'mcpc3ds': '-p P.nii -m M.nii -t 4,8,12', 'makehomogeneous': '-m M.nii', 'romeo_mask': '-p P.nii -m M.nii -t 4,8,12'}
+          best = {}
+          for threads in ('1', '4'):
+              for rep in range(4):
+                  for n in names:
+                      for c, a in cmds.items():
+                          t = time.time()
+                          r = subprocess.run([f'{n}/bin/{c}', *a.split(), '-o', f'out/{n}/{c}{threads}'], env={**os.environ, 'JULIA_NUM_THREADS': threads}, capture_output=True)
+                          d = time.time() - t if r.returncode == 0 else float('nan')
+                          if r.returncode and rep == 0: print(n, c, r.returncode, r.stderr[-300:])
+                          best[n, c, threads] = min(best.get((n, c, threads), 1e9), d)
+          for threads in ('1', '4'):
+              print('threads', threads, *cmds, sep='\t')
+              for n in names: print(n.ljust(16), *(f'{best[n, c, threads]:.2f}' for c in cmds), sep='\t')
+          for n in names:
+              t = min((lambda s: (subprocess.run([f'{n}/bin/romeo', '--version'], capture_output=True), time.time() - s)[1])(time.time()) for _ in range(5))
+              print(n, 'romeo --version', round(t, 3))
