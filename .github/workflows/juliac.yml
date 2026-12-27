@@ -133,8 +133,21 @@ jobs:
           for command in romeo clearswi mcpc3ds makehomogeneous romeo_mask; do
             time bundle/bin/$command --version
           done
+          if [ "$RUNNER_OS" = Linux ]; then
+            # a library of another program in LD_LIBRARY_PATH is not used
+            mkdir decoy
+            echo "not a library" | tee decoy/libunwind.so.8 decoy/libz.so.1 decoy/libstdc++.so.6 >/dev/null
+            LD_LIBRARY_PATH="$PWD/decoy" bundle/bin/romeo --version
+          fi
           # a wrong command line is an error, not a success
           if bundle/bin/romeo --no-such-option 2>/dev/null; then echo "::error::a wrong option exited 0"; exit 1; fi
+          if [ "$RUNNER_OS" != Windows ]; then
+            # through a link from another folder, and by name from the PATH
+            mkdir links
+            ln -s "$PWD/bundle/bin/clearswi" links/clearswi
+            links/clearswi --version
+            (cd / && PATH="$OLDPWD/bundle/bin:$PATH" clearswi --version)
+          fi
           bundle/bin/romeo test/data/small/Phase.nii -m test/data/small/Mag.nii -t "[4,8,12]" -o out
           test -s out/unwrapped.nii
       - name: Older CPUs

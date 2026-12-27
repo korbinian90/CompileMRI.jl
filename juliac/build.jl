@@ -124,6 +124,22 @@ if Sys.islinux()
         path = joinpath(root, f)
         occursin(".so", f) && !islink(path) && (chmod(path, 0o755); run(`$strip_tool --strip-unneeded $path`))
     end
+    # As prefer_bundled_libraries in src/utility.jl: the libraries of the bundle are found
+    # before those in LD_LIBRARY_PATH, a foreign libunwind above all
+    prefer_bundled = """
+        using Pkg
+        Pkg.activate(; temp=true)
+        Pkg.add(Pkg.PackageSpec(name="Patchelf_jll", version="0.19"))
+        using Patchelf_jll
+        for lib in ARGS
+            rpath = readchomp(`\$(patchelf()) --print-rpath \$lib`)
+            isempty(rpath) || run(`\$(patchelf()) --force-rpath --set-rpath \$rpath \$lib`)
+        end
+        """
+    libjulia = [joinpath(root, f) for (root, _, files) in walkdir(joinpath(OUT, "lib")) for f in files
+                if startswith(f, "libjulia") && !islink(joinpath(root, f))]
+    isempty(libjulia) && error("no libjulia in $OUT")
+    run(`$(Base.julia_cmd()) --startup-file=no -e $prefer_bundled $libjulia`)
 elseif Sys.iswindows()
     # only the debug information: the exported symbols of the executable stay
     for dir in (joinpath(OUT, "bin"), artifacts), (root, _, files) in walkdir(dir), f in files
