@@ -6,7 +6,7 @@ on:
     inputs:
       julia_version:
         description: 'Julia version to build with.'
-        required: false
+        required: true
         default: '1.10'
 permissions:
   contents: read
@@ -251,7 +251,8 @@ jobs:
           xattr -pr com.apple.quarantine "$BUNDLE/bin/romeo" >/dev/null \
             || { echo "::error::could not set the quarantine flag, the check below would prove nothing"; exit 1; }
           xattr -cr "$BUNDLE"
-          if xattr -pr com.apple.quarantine "$BUNDLE" 2>/dev/null | grep -q .; then
+          left=$(xattr -pr com.apple.quarantine "$BUNDLE" 2>/dev/null || true)
+          if [ -n "$left" ]; then
             echo "::error::xattr -cr left a quarantine flag behind, README_macOS.txt is wrong"
             exit 1
           fi

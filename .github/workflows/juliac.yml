@@ -151,7 +151,8 @@ jobs:
           xattr -w -r com.apple.quarantine "0081;00000000;Safari;" bundle
           xattr -pr com.apple.quarantine bundle/bin/mritools >/dev/null
           xattr -cr bundle
-          if xattr -pr com.apple.quarantine bundle 2>/dev/null | grep -q .; then echo "::error::a quarantine flag is left"; exit 1; fi
+          left=$(xattr -pr com.apple.quarantine bundle 2>/dev/null || true)
+          [ -z "$left" ] || { echo "::error::a quarantine flag is left"; exit 1; }
           codesign --verify --strict bundle/bin/mritools
       - name: Every command starts
         # before Julia is installed, so that nothing is found by accident
