@@ -4,9 +4,9 @@
 
 [![Build Status](https://github.com/korbinian90/CompileMRI.jl/workflows/CI/badge.svg)](https://github.com/korbinian90/CompileMRI.jl/actions)
 
-## [Download executables for ROMEO, CLEAR-SWI and MCPC-3D-S (Linux and Windows)](https://github.com/korbinian90/CompileMRI.jl/releases)
+## [Download executables for ROMEO, CLEAR-SWI and MCPC-3D-S (Linux, Windows and macOS)](https://github.com/korbinian90/CompileMRI.jl/releases)
 
-*Note for MacOS:* We automatically compile for MacOS too, however, it seems to only run on the same version it was compiled on (`macos-11`). The MacOS executables are not signed and require the user to allow the execution of multiple files.
+*Note for macOS:* The programs need macOS 15 and are not signed with an Apple developer certificate. `README_macOS.txt` in the archive describes how to install them.
 
 ## Compile ROMEO and CLEAR-SWI
 
@@ -59,7 +59,7 @@ Measured on Linux x64, on the same machine, with one thread:
 
 | | PackageCompiler bundle (v4.11.0) | PackageCompiler bundle (5.0.0) | juliac bundle (5.0.0) |
 |---|---|---|---|
-| installed size | 605 MB | 996 MB | 60 MB |
+| installed size | 605 MB | 996 MB | 63 MB |
 | download (.tar.xz) | 107 MB | 136 MB | 12 MB |
 | `romeo --version` | 0.41 s | 0.34 s | 0.02 s |
 | `romeo -B`, 255x255x82, 3 echoes | 18.8 s | 5.5 s | 4.5 s |
