@@ -6,39 +6,10 @@ on:
 permissions:
   contents: read
 jobs:
-  build:
-    name: ${{ matrix.name }}
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {name: native, target: 'native'}
-          - {name: generic, target: 'generic'}
-          - {name: haswell, target: 'haswell,-rdrnd'}
-          - {name: generic-haswell, target: 'generic;haswell,-rdrnd,clone_all'}
-          - {name: packagecompiler, target: 'generic;sandybridge,-xsaveopt,clone_all;haswell,-rdrnd,base(1)'}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: julia-actions/setup-julia@fa02766e078afaaf09b14210362cee14137e6a32 # v3.0.2
-        with:
-          version: '1.13'
-      - name: Build
-        env:
-          JULIA_CPU_TARGET: ${{ matrix.target }}
-        run: |
-          grep -m1 'model name' /proc/cpuinfo
-          /usr/bin/time -v julia --color=yes juliac/build.jl build/${{ matrix.name }}
-          ls -l build/${{ matrix.name }}/bin/mritools
-          tar -C build -cJf ${{ matrix.name }}.tar.xz ${{ matrix.name }}
-          ls -l ${{ matrix.name }}.tar.xz
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: target-${{ matrix.name }}
-          path: ${{ matrix.name }}.tar.xz
   measure:
-    needs: build
-    if: always()
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,11 +17,13 @@ jobs:
         with:
           pattern: target-*
           merge-multiple: true
+          run-id: 52095262371
+          github-token: ${{ github.token }}
       - name: Extract
         run: |
           grep -m1 'model name' /proc/cpuinfo
           for f in *.tar.xz; do tar -xf "$f"; ls -l "$f" "${f%.tar.xz}/bin/mritools"; done
-          sudo apt-get install -y qemu-user >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y qemu-user >/dev/null
       - name: Which CPUs can run it
         run: |
           for f in *.tar.xz; do b=${f%.tar.xz}; for cpu in Nehalem SandyBridge Haswell Skylake-Client EPYC-Rome; do

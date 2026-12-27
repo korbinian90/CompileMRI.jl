@@ -142,7 +142,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           set -euo pipefail
-          sudo apt-get install -y qemu-user >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y qemu-user >/dev/null
           for cpu in Nehalem SandyBridge Haswell; do
             qemu-x86_64 -cpu $cpu bundle/bin/mritools romeo test/data/small/Phase.nii -m test/data/small/Mag.nii -t "[4,8,12]" -o out_$cpu
             test -s out_$cpu/unwrapped.nii
