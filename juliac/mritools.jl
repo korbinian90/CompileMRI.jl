@@ -58,11 +58,15 @@ end
 end
 Base.Experimental.entrypoint(MriResearchTools.FFTW.dlopen, (MriResearchTools.FFTW.FakeLazyLibrary,))
 
-# The callback through which FFTW runs its threads on Julia's, without @sync,
-# which collects the tasks untyped: the same tasks, waited for one by one.
+# The callback through which FFTW runs the parts of a threaded plan. FFTW.jl runs them in
+# Julia tasks and waits, which does not compile statically (@sync collects the tasks
+# untyped), is slower than one thread for the transforms clearswi makes, and can crash:
+# the parts lie on the stack of the waiting task (JuliaMath/FFTW.jl#346). Here they run one
+# after the other. The plan is the same, and so is the result.
 @eval MriResearchTools.FFTW function spawnloop(f::Ptr{Cvoid}, fdata::Ptr{Cvoid}, elsize::Csize_t, num::Cint, callback_data::Ptr{Cvoid})
-    tasks = Task[Threads.@spawn ccall(f, Ptr{Cvoid}, (Ptr{Cvoid},), fdata + elsize*i) for i = 0:num-1]
-    foreach(wait, tasks)
+    for i = 0:num-1
+        ccall(f, Ptr{Cvoid}, (Ptr{Cvoid},), fdata + elsize*i)
+    end
 end
 
 # TGV QSM does not compile statically yet and is not part of this program, so
@@ -145,6 +149,27 @@ end
     end
 end
 
+# The text of a message that Julia has not put together yet, such as "cannot parse "x" as
+# Float32". Only the kinds of parts such messages have can be printed statically.
+function message_text(m::LazyString)
+    text = ""
+    for i in 1:nfields(m.parts)
+        part = getfield(m.parts, i)
+        if part isa String
+            text *= part
+        elseif part isa SubString{String}
+            text *= String(part)
+        elseif part isa DataType
+            text *= String(nameof(part))
+        elseif part isa Int
+            text *= string(part)
+        else
+            text *= "?"
+        end
+    end
+    return text
+end
+
 # Base.display_error cannot be compiled statically, so the common exceptions are
 # printed by hand, in the catch block itself: the exception has no static type,
 # so it cannot be passed to a function.
@@ -162,7 +187,7 @@ function (@main)(args::Vector{String})::Cint
     catch e
         msg = if e isa ErrorException || e isa ArgumentError || e isa DimensionMismatch
             m = e.msg
-            m isa String ? m : "error"
+            m isa String ? m : m isa LazyString ? message_text(m) : "error"
         elseif e isa SystemError
             e.prefix * ": " * Libc.strerror(e.errnum)
         elseif e isa MethodError

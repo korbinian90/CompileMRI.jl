@@ -37,6 +37,8 @@ end
 
 # One command line per line. @name is the input file name.nii of `write_inputs`, and
 # "-o out" is added to a line without -o. Lines that start with * also run in `--against`.
+# Lines that start with ~ may print something else to stderr: the packages log an error
+# before they fail, and a compiled program has no logging.
 const PM = "-p @phase -m @mag -t [4,8,12]"
 const CASES = Dict(
 "romeo" => """
@@ -196,7 +198,7 @@ const CASES = Dict(
     $PM --phase-scaling-strength x
     $PM --phase-mask-relaxation nonsense
     $PM --phase-mask-relaxation balanced --phase-scaling-type positive
-    $PM --filter-size [4,4]
+    ~ $PM --filter-size [4,4]
     $PM -s 0
     $PM -s 99
     $PM -s x
@@ -389,16 +391,16 @@ end
 
 function parse_case(line)
     line = strip(line)
-    default = startswith(line, "* ")
-    args = Base.shell_split(default ? line[3:end] : line)
-    args == ["<none>"] && return (; line, default, args=String[])
+    default, other_text = startswith(line, "* "), startswith(line, "~ ")
+    args = Base.shell_split(default || other_text ? line[3:end] : line)
+    args == ["<none>"] && return (; line, default, other_text, args=String[])
     args = map(args) do a
         startswith(a, '@') || return a
         name = a[2:end]
         "../../../in/" * (endswith(name, ".gz") ? name[1:end-3] * ".nii.gz" : name * ".nii")
     end
     "-o" in args || length(args) == 1 || append!(args, ["-o", "out"])
-    return (; line, default, args)
+    return (; line, default, other_text, args)
 end
 
 function run_bundle(bundle, command, args, dir, threads)
@@ -509,6 +511,7 @@ function compare_command(command, bundle, work, against)
             ran += 1
             differences, same = compare_runs(result, reference, dir, reference_dir)
             identical += same
+            case.other_text && filter!(d -> d.file != "stderr", differences)
             isempty(differences) && continue
             differing += 1
             println("$command $(case.line)", threads == 1 ? "" : "   [$threads threads]")

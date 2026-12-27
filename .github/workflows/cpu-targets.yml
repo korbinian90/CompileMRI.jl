@@ -1,44 +1,30 @@
 name: CPU targets
-# Temporary: the juliac bundle against the PackageCompiler bundles
+# Temporary: how far the results depend on the CPU the code is compiled for
 on:
   push:
-    paths: ['.github/workflows/cpu-targets.yml', '.github/speed.py']
+    paths: ['.github/workflows/cpu-targets.yml']
 permissions:
   contents: read
   actions: read
 env:
   GH_TOKEN: ${{ github.token }}
 jobs:
-  old:
+  targets:
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        what: [differences, speed]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Bundles
-        run: |
-          grep -m1 'model name' /proc/cpuinfo
-          gh run download 52045749355 -n mritools_linux_x64_5.0.0_julia1.10 -D a
-          gh release download v4.11.0 -p mritools_linux_x64_4.11.0.tar.xz -D b
-          gh run download 52096299110 -n mritools_juliac_linux_x64_julia-1.13 -D c
-          mkdir old5 old4 juliac_bundle
-          tar -xf a/*.tar.xz -C old5 --strip-components=1
-          tar -xf b/*.tar.xz -C old4 --strip-components=1
-          tar -xf c/*.tar.xz -C juliac_bundle --strip-components=1
-          du -sh old5 old4 juliac_bundle
       - uses: julia-actions/setup-julia@fa02766e078afaaf09b14210362cee14137e6a32 # v3.0.2
-        if: matrix.what == 'differences'
         with:
           version: '1.13'
       - name: Differences
-        if: matrix.what == 'differences'
         run: |
+          grep -m1 'model name' /proc/cpuinfo
+          for t in generic generic-haswell haswell; do
+            gh run download 52095262371 -n target-$t -D .
+            tar -xf $t.tar.xz
+          done
           julia --project=juliac -e 'using Pkg; Pkg.instantiate()' 2>&1 | tail -3
-          julia --project=juliac juliac/compare.jl juliac_bundle --against old5
-          echo =========== v4.11.0
-          julia --project=juliac juliac/compare.jl juliac_bundle --against old4 --work /tmp/w4
-      - name: Speed
-        if: matrix.what == 'speed'
-        run: python3 -I .github/speed.py old4 old5 juliac_bundle
+          sed -i 's/^    \([-$@]\)/    * \1/' juliac/compare.jl
+          julia --project=juliac juliac/compare.jl generic-haswell --against haswell --work /tmp/a
+          echo =========== generic
+          julia --project=juliac juliac/compare.jl generic-haswell --against generic --work /tmp/b

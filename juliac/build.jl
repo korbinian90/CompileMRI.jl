@@ -44,11 +44,11 @@ rm(OUT; force=true, recursive=true)
 
 # The CPUs to compile for. Without it juliac compiles for the CPU of the build
 # machine, and the program stops at startup on a CPU that lacks one of its
-# features. On x86 these are the targets of the PackageCompiler bundle: the
-# program picks the best one for the CPU it runs on. Every Mac with Apple
-# silicon runs code for the M1.
+# features. On x86 the code is there twice, and the program picks the version for
+# the CPU it runs on: for every CPU, and with AVX2 and FMA (Haswell, 2013), which
+# is about 10 % faster. Every Mac with Apple silicon runs code for the M1.
 const CPU_TARGET = get(ENV, "JULIA_CPU_TARGET") do
-    Sys.ARCH === :x86_64 && return "generic;sandybridge,-xsaveopt,clone_all;haswell,-rdrnd,base(1)"
+    Sys.ARCH === :x86_64 && return "generic;haswell,-rdrnd,clone_all"
     Sys.isapple() && return "apple-m1"
     error("no CPU target known for $(Sys.ARCH), set JULIA_CPU_TARGET")
 end
