@@ -89,6 +89,17 @@ jobs:
         if: ${{ matrix.container == '' }}
         run: julia --color=yes --project=@. -e 'using CompileMRI; compile()'
 
+      - name: Add swap for the system image
+        # The system image needs more memory than the runner has. A swap file made with
+        # fallocate can freeze the runner (actions/runner-images#15576).
+        if: ${{ runner.os == 'Linux' }}
+        run: |
+          sudo dd if=/dev/zero of=/mnt/swapfile2 bs=1M count=12288 oflag=direct
+          sudo chmod 600 /mnt/swapfile2
+          sudo mkswap /mnt/swapfile2
+          sudo swapon /mnt/swapfile2
+          free -m
+
       - name: Compile in ${{ matrix.container }}
         if: ${{ matrix.container != '' }}
         run: |
