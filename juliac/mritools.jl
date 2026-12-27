@@ -122,11 +122,37 @@ function invoked_as()
     return endswith(name, ".exe") ? name[1:end-4] : name
 end
 
+# On Windows the C main function gets the arguments in the code page of the system,
+# which has no character for some letters and is not what Julia expects. The command
+# line itself is UTF-16.
+@static if Sys.iswindows()
+    function utf8_args()
+        n = Ref{Cint}(0)
+        line = @ccall "kernel32".GetCommandLineW()::Ptr{UInt16}
+        argv = @ccall "shell32".CommandLineToArgvW(line::Ptr{UInt16}, n::Ref{Cint})::Ptr{Ptr{UInt16}}
+        argv == C_NULL && error("the command line cannot be read")
+        args = String[]
+        for i in 2:Int(n[]) # the first is the program
+            arg = unsafe_load(argv, i)
+            len = 0
+            while unsafe_load(arg, len + 1) != 0x0000
+                len += 1
+            end
+            push!(args, transcode(String, copy(unsafe_wrap(Vector{UInt16}, arg, len))))
+        end
+        @ccall "kernel32".LocalFree(argv::Ptr{Cvoid})::Ptr{Cvoid}
+        return args
+    end
+end
+
 # Base.display_error cannot be compiled statically, so the common exceptions are
 # printed by hand, in the catch block itself: the exception has no static type,
 # so it cannot be passed to a function.
 function (@main)(args::Vector{String})::Cint
     try
+        @static if Sys.iswindows()
+            args = utf8_args()
+        end
         name = invoked_as()
         name in COMMANDS && return run_command(name, args)
         isempty(args) && return usage("")
