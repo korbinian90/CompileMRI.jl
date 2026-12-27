@@ -1,74 +1,44 @@
 name: CPU targets
-# Temporary: size, speed and portability of the juliac bundle by CPU target
+# Temporary: the juliac bundle against the PackageCompiler bundles
 on:
   push:
-    paths: ['.github/workflows/cpu-targets.yml']
+    paths: ['.github/workflows/cpu-targets.yml', '.github/speed.py']
 permissions:
   contents: read
+  actions: read
+env:
+  GH_TOKEN: ${{ github.token }}
 jobs:
-  measure:
-    permissions:
-      contents: read
-      actions: read
+  old:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [differences, speed]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: target-*
-          merge-multiple: true
-          run-id: 52095262371
-          github-token: ${{ github.token }}
-      - name: Extract
+      - name: Bundles
         run: |
           grep -m1 'model name' /proc/cpuinfo
-          for f in *.tar.xz; do tar -xf "$f"; ls -l "$f" "${f%.tar.xz}/bin/mritools"; done
-          sudo apt-get update -qq && sudo apt-get install -y qemu-user >/dev/null
-      - name: Which CPUs can run it
+          gh run download 52045749355 -n mritools_linux_x64_5.0.0_julia1.10 -D a
+          gh release download v4.11.0 -p mritools_linux_x64_4.11.0.tar.xz -D b
+          gh run download 52096299110 -n mritools_juliac_linux_x64_julia-1.13 -D c
+          mkdir old5 old4 juliac_bundle
+          tar -xf a/*.tar.xz -C old5 --strip-components=1
+          tar -xf b/*.tar.xz -C old4 --strip-components=1
+          tar -xf c/*.tar.xz -C juliac_bundle --strip-components=1
+          du -sh old5 old4 juliac_bundle
+      - uses: julia-actions/setup-julia@fa02766e078afaaf09b14210362cee14137e6a32 # v3.0.2
+        if: matrix.what == 'differences'
+        with:
+          version: '1.13'
+      - name: Differences
+        if: matrix.what == 'differences'
         run: |
-          for f in *.tar.xz; do b=${f%.tar.xz}; for cpu in Nehalem SandyBridge Haswell Skylake-Client EPYC-Rome; do
-            echo "== $b on $cpu"
-            rm -rf q
-            timeout 300 qemu-x86_64 -cpu $cpu $b/bin/mritools romeo -p test/data/small/Phase.nii -m test/data/small/Mag.nii -t 4,8,12 -o q 2>&1 | grep -v 'TCG doesn' | head -3 || true
-            if test -s q/unwrapped.nii; then md5sum q/unwrapped.nii; fi
-          done; done
+          julia --project=juliac -e 'using Pkg; Pkg.instantiate()' 2>&1 | tail -3
+          julia --project=juliac juliac/compare.jl juliac_bundle --against old5
+          echo =========== v4.11.0
+          julia --project=juliac juliac/compare.jl juliac_bundle --against old4 --work /tmp/w4
       - name: Speed
-        shell: python3 -I {0}
-        run: |
-          import struct, subprocess, time, os, glob
-          def tile(src, dst, k):
-              b = open(src, 'rb').read()
-              nx, ny, nz, ne = struct.unpack('<4h', b[42:50])
-              off = int(struct.unpack('<f', b[108:112])[0])
-              v = nx*ny*4
-              out = bytearray()
-              for e in range(ne):
-                  slices = []
-                  for z in range(nz):
-                      s = b[off + (e*nz + z)*v:off + (e*nz + z + 1)*v]
-                      rows = b''.join(s[y*nx*4:(y+1)*nx*4]*k for y in range(ny))
-                      slices.append(rows*k)
-                  out += b''.join(slices)*2
-              h = bytearray(b[:off]); struct.pack_into('<4h', h, 42, nx*k, ny*k, nz*2, ne)
-              open(dst, 'wb').write(bytes(h) + bytes(out))
-          tile('test/data/small/Phase.nii', 'P.nii', 5); tile('test/data/small/Mag.nii', 'M.nii', 5)
-          print('size', os.path.getsize('P.nii'))
-          names = [f[:-7] for f in sorted(glob.glob('*.tar.xz'))]
-          cmds = {'romeo': '-p P.nii -m M.nii -t 4,8,12 -B', 'clearswi': '-p P.nii -m M.nii -t 4,8,12',
-                  'mcpc3ds': '-p P.nii -m M.nii -t 4,8,12', 'makehomogeneous': '-m M.nii', 'romeo_mask': '-p P.nii -m M.nii -t 4,8,12'}
-          best = {}
-          for threads in ('1', '4'):
-              for rep in range(4):
-                  for n in names:
-                      for c, a in cmds.items():
-                          t = time.time()
-                          r = subprocess.run([f'{n}/bin/{c}', *a.split(), '-o', f'out/{n}/{c}{threads}'], env={**os.environ, 'JULIA_NUM_THREADS': threads}, capture_output=True)
-                          d = time.time() - t if r.returncode == 0 else float('nan')
-                          if r.returncode and rep == 0: print(n, c, r.returncode, r.stderr[-300:])
-                          best[n, c, threads] = min(best.get((n, c, threads), 1e9), d)
-          for threads in ('1', '4'):
-              print('threads', threads, *cmds, sep='\t')
-              for n in names: print(n.ljust(16), *(f'{best[n, c, threads]:.2f}' for c in cmds), sep='\t')
-          for n in names:
-              t = min((lambda s: (subprocess.run([f'{n}/bin/romeo', '--version'], capture_output=True), time.time() - s)[1])(time.time()) for _ in range(5))
-              print(n, 'romeo --version', round(t, 3))
+        if: matrix.what == 'speed'
+        run: python3 -I .github/speed.py old4 old5 juliac_bundle
