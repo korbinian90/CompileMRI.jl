@@ -47,9 +47,13 @@ rm(OUT; force=true, recursive=true)
 # features. On x86 the code is there twice, and the program picks the version for
 # the CPU it runs on: for every CPU, and with AVX2 and FMA (Haswell, 2013), which
 # is about 10 % faster. Every Mac with Apple silicon runs code for the M1.
-const CPU_TARGET = get(ENV, "JULIA_CPU_TARGET") do
-    Sys.ARCH === :x86_64 && return "generic;haswell,-rdrnd,clone_all"
-    Sys.isapple() && return "apple-m1"
+const CPU_TARGET = if !isempty(get(ENV, "JULIA_CPU_TARGET", ""))
+    ENV["JULIA_CPU_TARGET"]
+elseif Sys.ARCH === :x86_64
+    "generic;haswell,-rdrnd,clone_all"
+elseif Sys.isapple()
+    "apple-m1"
+else
     error("no CPU target known for $(Sys.ARCH), set JULIA_CPU_TARGET")
 end
 println("compiling for $CPU_TARGET")
@@ -125,7 +129,8 @@ if Sys.islinux()
         occursin(".so", f) && !islink(path) && (chmod(path, 0o755); run(`$strip_tool --strip-unneeded $path`))
     end
     # As prefer_bundled_libraries in src/utility.jl: the libraries of the bundle are found
-    # before those in LD_LIBRARY_PATH, a foreign libunwind above all
+    # before those in LD_LIBRARY_PATH, a foreign libunwind above all. The program itself finds
+    # libjulia the same way.
     prefer_bundled = """
         using Pkg
         Pkg.activate(; temp=true)
@@ -139,7 +144,7 @@ if Sys.islinux()
     libjulia = [joinpath(root, f) for (root, _, files) in walkdir(joinpath(OUT, "lib")) for f in files
                 if startswith(f, "libjulia") && !islink(joinpath(root, f))]
     isempty(libjulia) && error("no libjulia in $OUT")
-    run(`$(Base.julia_cmd()) --startup-file=no -e $prefer_bundled $libjulia`)
+    run(`$(Base.julia_cmd()) --startup-file=no -e $prefer_bundled $libjulia $(joinpath(OUT, "bin", "mritools"))`)
 elseif Sys.iswindows()
     # only the debug information: the exported symbols of the executable stay
     for dir in (joinpath(OUT, "bin"), artifacts), (root, _, files) in walkdir(dir), f in files

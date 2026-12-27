@@ -37,8 +37,9 @@ end
 
 # One command line per line. @name is the input file name.nii of `write_inputs`, and
 # "-o out" is added to a line without -o. Lines that start with * also run in `--against`.
-# Lines that start with ~ may print something else to stderr: the packages log an error
-# before they fail, and a compiled program has no logging.
+# Lines that start with ! have to fail, all others have to succeed and write a file.
+# Lines that start with ~ have to fail too, but the bundle may print less: the packages log
+# an error before they fail, and a compiled program has no logging.
 const PM = "-p @phase -m @mag -t [4,8,12]"
 const CASES = Dict(
 "romeo" => """
@@ -102,32 +103,32 @@ const CASES = Dict(
     -p @phase -m @mag_nan -t 4,8,12
     $PM -o .
     --phase=../../../in/phase.nii --magn ../../../in/mag.nii --echo-times 4,8,12
-    -p @phase -m @mag
-    $PM -e 4
-    $PM -e x
-    $PM -k 0.3
-    $PM -B --B0-phase-weighting nonsense
-    $PM --phase-offset-correction nonsense
-    -p @phase -m @mag -t 4,8
-    -p @phase -m @mag1 -t 4,8,12
-    -p @phase -m @mag -t 4,a,12
-    -p @phase -k @mask_small -t 4,8,12
-    -m @mag
-    -p @missing
-    -p @nifti2
-    -p @truncated
-    -p @text
-    $PM --template x
-    $PM --template 5
+    ! -p @phase -m @mag
+    ! $PM -e 4
+    ! $PM -e x
+    ! $PM -k 0.3
+    ! $PM -B --B0-phase-weighting nonsense
+    ! $PM --phase-offset-correction nonsense
+    ! -p @phase -m @mag -t 4,8
+    ! -p @phase -m @mag1 -t 4,8,12
+    ! -p @phase -m @mag -t 4,a,12
+    ! -p @phase -k @mask_small -t 4,8,12
+    ! -m @mag
+    ! -p @missing
+    ! -p @nifti2
+    ! -p @truncated
+    ! -p @text
+    ! $PM --template x
+    ! $PM --template 5
     --help
     --version
     <none>
-    --no-such-option
-    -p
-    -x
-    --phase-off on
-    -N=1
-    $PM extra
+    ! --no-such-option
+    ! -p
+    ! -x
+    ! --phase-off on
+    ! -N=1
+    ! $PM extra
     """,
 "clearswi" => """
     * $PM
@@ -139,7 +140,7 @@ const CASES = Dict(
     $PM --unwrapping-algorithm laplacianslice
     $PM --filter-size [2.2,3.1,0]
     $PM --filter-size 5 5 3
-    $PM --filter-size [0,0,0]
+    ! $PM --filter-size [0,0,0]
     $PM --filter-size [4,4,4] --unwrapping-algorithm romeo
     $PM --phase-scaling-type positive --phase-scaling-strength 3
     $PM --phase-scaling-type negative --phase-scaling-strength 4.5
@@ -185,32 +186,32 @@ const CASES = Dict(
     -p "../../../in/sub-01 phäse.nii" -m @mag -t "[4, 8, 12]" -o "out put/res.nii"
     -p ../../../in/pair.hdr -m @mag -t 4,8,12
     -p @phase -m @mag_nan -t 4,8,12
-    -p @phase -m @mag
-    $PM -e 4
-    $PM --mag-combine nonsense
-    $PM --mag-combine SNR 3
-    $PM --mag-combine SE x
-    $PM --mag-combine echo 7
-    $PM --mag-softplus-scaling 1
-    $PM --mag-sensitivity-correction nonsense
-    $PM --unwrapping-algorithm nonsense
-    $PM --phase-scaling-type nonsense
-    $PM --phase-scaling-strength x
-    $PM --phase-mask-relaxation nonsense
-    $PM --phase-mask-relaxation balanced --phase-scaling-type positive
+    ! -p @phase -m @mag
+    ! $PM -e 4
+    ! $PM --mag-combine nonsense
+    ! $PM --mag-combine SNR 3
+    ! $PM --mag-combine SE x
+    ! $PM --mag-combine echo 7
+    ! $PM --mag-softplus-scaling 1
+    ! $PM --mag-sensitivity-correction nonsense
+    ! $PM --unwrapping-algorithm nonsense
+    ! $PM --phase-scaling-type nonsense
+    ! $PM --phase-scaling-strength x
+    ! $PM --phase-mask-relaxation nonsense
+    ! $PM --phase-mask-relaxation balanced --phase-scaling-type positive
     ~ $PM --filter-size [4,4]
-    $PM -s 0
+    ! $PM -s 0
     $PM -s 99
-    $PM -s x
-    -p @phase
-    -m @mag -t 4,8,12
-    -p @missing -m @mag -t 4,8,12
+    ! $PM -s x
+    ! -p @phase
+    ! -m @mag -t 4,8,12
+    ! -p @missing -m @mag -t 4,8,12
     -p @phase1 -m @mag -t 4,8,12
     --help
     --version
     <none>
-    --no-such-option
-    --mag nonsense
+    ! --no-such-option
+    ! --mag nonsense
     """,
 "mcpc3ds" => """
     * $PM
@@ -231,19 +232,19 @@ const CASES = Dict(
     -p @phase_i16 -m @mag_i16 -t 4,8,12 --fix-ge-phase
     -p @phase.gz -m @mag.gz -t 4,8,12
     $PM -o out/result.nii
-    -p @phase2 -m @mag2 -t 4,8 -b
-    -p @phase -m @mag
-    -p @phase -m @mag -t 4,8
-    -p @phase -m @mag -t 4,4,4
-    -p @phase1 -m @mag1 -t 4
-    -m @mag -t 4,8,12
-    -p @missing -t 4,8,12
-    $PM -s [3,3]
-    $PM -s x
+    ! -p @phase2 -m @mag2 -t 4,8 -b
+    ! -p @phase -m @mag
+    ! -p @phase -m @mag -t 4,8
+    ! -p @phase -m @mag -t 4,4,4
+    ! -p @phase1 -m @mag1 -t 4
+    ! -m @mag -t 4,8,12
+    ! -p @missing -t 4,8,12
+    ! $PM -s [3,3]
+    ! $PM -s x
     --help
     --version
     <none>
-    --no-such-option
+    ! --no-such-option
     """,
 "makehomogeneous" => """
     * -m @mag
@@ -259,31 +260,31 @@ const CASES = Dict(
     -m @mag_u8
     -m @mag_f64 -d Float64
     -m @mag_big_endian
-    -m @mag_channels
+    ! -m @mag_channels
     -m @mag_unit_voxel
     -m @mag_nan
     -m @mag.gz -o out/result.nii.gz
     -m "../../../in/sub-01 phäse.nii" -o "out put/res.nii"
-    -m @mag -d Float16
-    -m @mag -d Int32
-    -m @mag -d Bool
-    -m @mag -d nonsense
-    -m @mag -s x
-    -m @mag -n 2.5
-    -m @mag -n 0
-    -m @missing
-    -v
+    ! -m @mag -d Float16
+    ! -m @mag -d Int32
+    ! -m @mag -d Bool
+    ! -m @mag -d nonsense
+    ! -m @mag -s x
+    ! -m @mag -n 2.5
+    ! -m @mag -n 0
+    ! -m @missing
+    ! -v
     --help
     --version
     <none>
-    --no-such-option
+    ! --no-such-option
     """,
 "romeo_mask" => """
     * $PM
     * -p @phase1 -m @mag1
     -p @phase -t 1:3
     @phase -t 1:3
-    -t 1:3 @phase
+    -o out -t 1:3 @phase
     $PM -v
     $PM -f 0.3
     $PM -f 0.05 -q
@@ -305,16 +306,16 @@ const CASES = Dict(
     -p @phase_big_endian -m @mag_big_endian -t 4,8,12
     -p @phase_i16 -m @mag_i16 -t 4,8,12 --fix-ge-phase
     -p @phase.gz -m @mag.gz -t 4,8,12 -o out/result.nii.gz
-    -p @phase -m @mag
-    $PM -e 4
-    $PM -f x
-    $PM -w nonsense
-    -p @missing
-    -m @mag
+    ! -p @phase -m @mag
+    ! $PM -e 4
+    ! $PM -f x
+    ! $PM -w nonsense
+    ! -p @missing
+    ! -m @mag
     --help
     --version
     <none>
-    --no-such-option
+    ! --no-such-option
     """)
 
 # The test data of the repository in other shapes, element types and file kinds
@@ -391,16 +392,17 @@ end
 
 function parse_case(line)
     line = strip(line)
-    default, other_text = startswith(line, "* "), startswith(line, "~ ")
-    args = Base.shell_split(default || other_text ? line[3:end] : line)
-    args == ["<none>"] && return (; line, default, other_text, args=String[])
+    default, less_text = startswith(line, "* "), startswith(line, "~ ")
+    fails = less_text || startswith(line, "! ")
+    args = Base.shell_split(default || fails ? line[3:end] : line)
+    args == ["<none>"] && return (; line, default, fails, less_text, args=String[])
     args = map(args) do a
         startswith(a, '@') || return a
         name = a[2:end]
         "../../../in/" * (endswith(name, ".gz") ? name[1:end-3] * ".nii.gz" : name * ".nii")
     end
     "-o" in args || length(args) == 1 || append!(args, ["-o", "out"])
-    return (; line, default, other_text, args)
+    return (; line, default, fails, less_text, args)
 end
 
 function run_bundle(bundle, command, args, dir, threads)
@@ -495,6 +497,14 @@ function compare_runs(a, b, dir_a, dir_b)
     return found, same
 end
 
+# A line that fails in both would otherwise count as identical
+function check_reference(case, reference, dir)
+    failed = reference.status != "0"
+    failed == case.fails || return [Difference("reference", failed ? "failed: " * repr(last(reference.err, 300)) : "did not fail")]
+    writes = !failed && length(case.args) > 1
+    return writes && isempty(files(dir)) ? [Difference("reference", "wrote no file")] : Difference[]
+end
+
 function compare_command(command, bundle, work, against)
     cases = [parse_case(l) for l in split(CASES[command], '\n') if !isempty(strip(l))]
     against === nothing || filter!(c -> c.default, cases)
@@ -505,13 +515,17 @@ function compare_command(command, bundle, work, against)
         folder(kind) = mkpath(joinpath(work, command, kind, string(i; pad=2)))
         reference_dir = folder(against === nothing ? "julia" : "other")
         seconds[1] += @elapsed reference = against === nothing ? run_julia(command, case.args, reference_dir) : run_bundle(against, command, case.args, reference_dir, 1)
+        wrong = check_reference(case, reference, reference_dir)
         for threads in (against === nothing ? (1, 4) : (1,))
             dir = folder("bundle$threads")
             seconds[2] += @elapsed result = run_bundle(bundle, command, case.args, dir, threads)
             ran += 1
             differences, same = compare_runs(result, reference, dir, reference_dir)
             identical += same
-            case.other_text && filter!(d -> d.file != "stderr", differences)
+            if case.less_text && !isempty(result.err) && endswith(reference.err, result.err)
+                filter!(d -> d.file != "stderr", differences)
+            end
+            append!(differences, wrong)
             isempty(differences) && continue
             differing += 1
             println("$command $(case.line)", threads == 1 ? "" : "   [$threads threads]")
@@ -520,7 +534,8 @@ function compare_command(command, bundle, work, against)
     end
     println("$command: $(length(cases)) command lines, $ran runs of the bundle, $identical files identical, $differing runs differ ",
         "($(round(Int, seconds[1])) s reference, $(round(Int, seconds[2])) s bundle)")
-    return differing == 0
+    # a comparison with another version is a measurement, not a test
+    return against !== nothing || differing == 0
 end
 
 function option(name, default)
@@ -537,6 +552,7 @@ function main()
     work = abspath(option("--work", joinpath(tempdir(), "mritools_compare_$(getpid())")))
     against = option("--against", nothing)
     against === nothing || (against = abspath(against))
+    against === nothing || isdir(joinpath(against, "bin")) || error("no bundle in $against")
     command = option("--command", nothing)
     if "--child" in ARGS
         exit(compare_command(command, bundle, work, against) ? 0 : 1)
@@ -555,8 +571,7 @@ function main()
         print(String(take!(text)))
         success(child)
     end
-    # a comparison with another version is a measurement, not a test
-    against === nothing && !all(ok) && exit(1)
+    all(ok) || exit(1)
 end
 
 main()

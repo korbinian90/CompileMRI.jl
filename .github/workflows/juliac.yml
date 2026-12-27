@@ -48,8 +48,12 @@ jobs:
       - name: Build in ${{ matrix.container }}
         if: ${{ matrix.container != '' }}
         run: |
-          docker run --rm -v "$PWD":/work -w /work '${{ matrix.container }}' bash -euo pipefail -c '
-            curl -fsSL "https://julialang-s3.julialang.org/bin/linux/x64/${{ env.JULIA_VERSION }}/julia-${{ env.JULIA_VERSION }}-latest-linux-x86_64.tar.gz" -o /tmp/julia.tar.gz
+          # 1.13 is the newest 1.13.x, 1.13.1 or 1.13.0-rc2 that version
+          minor=$(cut -d. -f1,2 <<< "$JULIA_VERSION")
+          file="julia-$JULIA_VERSION-linux-x86_64.tar.gz"
+          if [ "$minor" = "$JULIA_VERSION" ]; then file="julia-$minor-latest-linux-x86_64.tar.gz"; fi
+          docker run --rm -e JULIA_URL="https://julialang-s3.julialang.org/bin/linux/x64/$minor/$file" -v "$PWD":/work -w /work '${{ matrix.container }}' bash -euo pipefail -c '
+            curl -fsSL "$JULIA_URL" -o /tmp/julia.tar.gz
             mkdir -p /opt/julia
             tar -xzf /tmp/julia.tar.gz -C /opt/julia --strip-components=1
             /opt/julia/bin/julia --color=yes juliac/build.jl build/mritools
@@ -63,6 +67,7 @@ jobs:
                   -exec sh -c 'objdump -T "$1" 2>/dev/null | grep -oE "GLIBC_[0-9.]+"' _ {} \; \
                 | sort -uV | tail -1)
           echo "**Linux glibc floor:** \`${max:-none}\`" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ -n "$max" ] || { echo "::error::no glibc version found in the bundle"; exit 1; }
           [ "$(printf '%s\n' "$max" GLIBC_2.17 | sort -V | tail -1)" = GLIBC_2.17 ] || { echo "::error::the bundle needs $max"; exit 1; }
       - name: Sign (macOS)
         # As in compile.yml: Apple Silicon runs no unsigned code, and the quarantine flag can
@@ -138,6 +143,7 @@ jobs:
             # a library of another program in LD_LIBRARY_PATH is not used
             mkdir decoy
             echo "not a library" | tee decoy/libunwind.so.8 decoy/libz.so.1 decoy/libstdc++.so.6 >/dev/null
+            find bundle/lib -name 'libjulia*.so*' | grep . | while IFS= read -r f; do echo "not a library" > "decoy/$(basename "$f")"; done
             LD_LIBRARY_PATH="$PWD/decoy" bundle/bin/romeo --version
           fi
           # a wrong command line is an error, not a success
