@@ -99,6 +99,7 @@ jobs:
     # On another machine than the build, from the archive a user downloads
     name: compare - ${{ matrix.label }}
     needs: build
+    if: ${{ !cancelled() }} # the other platforms still run when one build fails
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
