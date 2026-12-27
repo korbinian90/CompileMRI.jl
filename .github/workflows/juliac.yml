@@ -1,7 +1,7 @@
 name: juliac
-# Builds mritools as a statically compiled program with juliac (Julia 1.13) and
-# smoke-tests every command. The PackageCompiler bundle in compile.yml is what a
-# release ships; this is the path towards small binaries.
+# Builds mritools as a statically compiled program with juliac (Julia 1.13), packs it as
+# compile.yml packs the PackageCompiler bundle, which is what a release ships, and compares
+# every command with the same package versions run in Julia.
 on:
   pull_request:
     paths:
@@ -17,53 +17,146 @@ on:
         default: '1.13'
 permissions:
   contents: read
+env:
+  JULIA_VERSION: ${{ inputs.julia_version || '1.13' }}
 jobs:
-  mritools:
-    name: mritools - ${{ matrix.os }} - Julia ${{ inputs.julia_version || '1.13' }}
+  build:
+    name: ${{ matrix.label }} - Julia ${{ inputs.julia_version || '1.13' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        # Linux is the one measured so far. macOS and Windows are here to find
-        # out whether juliac and the pruning in build.jl work there at all.
-        os: [ubuntu-22.04, macos-15, windows-2025]
+        # The platforms of compile.yml, for the reasons given there. Linux builds in a
+        # container with an old glibc, since the program needs the glibc it is linked with.
+        include:
+          - {os: ubuntu-22.04,   label: linux_x64,   container: 'quay.io/pypa/manylinux2014_x86_64'}
+          - {os: windows-2025,   label: windows_x64, container: ''}
+          - {os: macos-15-intel, label: macos_x64,   container: ''}
+          - {os: macos-15,       label: macos_arm64, container: ''}
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: julia-actions/setup-julia@fa02766e078afaaf09b14210362cee14137e6a32 # v3.0.2
+        if: ${{ matrix.container == '' }}
         with:
-          version: ${{ inputs.julia_version || '1.13' }}
+          version: ${{ env.JULIA_VERSION }}
       - name: Build
+        if: ${{ matrix.container == '' }}
         run: julia --color=yes juliac/build.jl build/mritools
-      - name: Smoke test
+      - name: Build in ${{ matrix.container }}
+        if: ${{ matrix.container != '' }}
         run: |
-          set -euo pipefail
-          bin=build/mritools/bin
-          data=test/data/small
-          $bin/mritools --version
-          $bin/mritools romeo --version
-          $bin/romeo $data/Phase.nii -m $data/Mag.nii -t "[4,8,12]" -o out/romeo -v
-          $bin/clearswi -p $data/Phase.nii -m $data/Mag.nii -t "[4,8,12]" -o out/clearswi
-          $bin/mcpc3ds -p $data/Phase.nii -m $data/Mag.nii -t "[4,8,12]" -o out/mcpc3ds
-          $bin/makehomogeneous -m $data/Mag.nii -o out/makehomogeneous
-          $bin/romeo_mask -p $data/Phase.nii -m $data/Mag.nii -t "[4,8,12]" -o out/romeo_mask
-          for f in romeo/unwrapped.nii clearswi/clearswi.nii mcpc3ds/combined_phase.nii makehomogeneous/homogenous.nii romeo_mask/mask.nii; do
-            test -s "out/$f" || { echo "::error::$f was not written"; exit 1; }
-          done
-          # a wrong command line is an error, not a success
-          if $bin/romeo --no-such-option 2>/dev/null; then echo "::error::a wrong option exited 0"; exit 1; fi
-          du -sh build/mritools
-          echo "**mritools bundle (${{ matrix.os }}):** \`$(du -sh build/mritools | cut -f1)\`" >> "$GITHUB_STEP_SUMMARY"
-      - name: Report the glibc floor
+          docker run --rm -v "$PWD":/work -w /work '${{ matrix.container }}' bash -euo pipefail -c '
+            curl -fsSL "https://julialang-s3.julialang.org/bin/linux/x64/${{ env.JULIA_VERSION }}/julia-${{ env.JULIA_VERSION }}-latest-linux-x86_64.tar.gz" -o /tmp/julia.tar.gz
+            mkdir -p /opt/julia
+            tar -xzf /tmp/julia.tar.gz -C /opt/julia --strip-components=1
+            /opt/julia/bin/julia --color=yes juliac/build.jl build/mritools
+          '
+          sudo chown -R "$(id -u):$(id -g)" build
+      - name: Check the glibc floor
+        # RHEL 8 and Ubuntu 18.04 are the oldest systems the v4 bundles run on
         if: runner.os == 'Linux'
         run: |
           max=$(find build/mritools -type f \( -name '*.so*' -o -perm -u+x \) \
                   -exec sh -c 'objdump -T "$1" 2>/dev/null | grep -oE "GLIBC_[0-9.]+"' _ {} \; \
                 | sort -uV | tail -1)
-          echo "**Linux glibc floor:** \`${max:-none}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Linux glibc floor:** \`${max:-none}\`" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$(printf '%s\n' "$max" GLIBC_2.17 | sort -V | tail -1)" = GLIBC_2.17 ] || { echo "::error::the bundle needs $max"; exit 1; }
+      - name: Sign (macOS)
+        # As in compile.yml: Apple Silicon runs no unsigned code, and the quarantine flag can
+        # only be cleared from files the user may write
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          chmod -R u+w build/mritools
+          find build/mritools -type f | while IFS= read -r f; do
+            if file -b "$f" | grep -q 'Mach-O'; then
+              codesign --force --sign - "$f"
+              codesign --verify --strict "$f"
+            fi
+          done
+      - name: Pack
+        run: |
+          set -euo pipefail
+          name="mritools_${{ matrix.label }}_$(build/mritools/bin/mritools --version | tr -d '\r')"
+          mkdir packed
+          if [ "$RUNNER_OS" = Windows ]; then
+            (cd build/mritools && 7z a -bso0 "../../packed/$name.zip" .)
+          else
+            mv build/mritools "build/$name"
+            tar -C build -czf "packed/$name.tar.gz" "$name"
+            XZ_OPT=-T0 tar -C build -cJf "packed/$name.tar.xz" "$name"
+          fi
+          echo "**${{ matrix.label }}:** $(du -sh build | cut -f1) installed, $(du -h packed/* | awk '{print $1, $2}' | paste -sd, -)" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: mritools_juliac_${{ matrix.os }}_julia-${{ inputs.julia_version || '1.13' }}
-          path: build/mritools
+          name: mritools_juliac_${{ matrix.label }}_julia-${{ env.JULIA_VERSION }}
+          path: packed/*
+
+  compare:
+    # On another machine than the build, from the archive a user downloads
+    name: compare - ${{ matrix.label }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04,   label: linux_x64}
+          - {os: windows-2025,   label: windows_x64}
+          - {os: macos-15-intel, label: macos_x64}
+          - {os: macos-15,       label: macos_arm64}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mritools_juliac_${{ matrix.label }}_julia-${{ env.JULIA_VERSION }}
+          path: packed
+      - name: Extract
+        run: |
+          set -euo pipefail
+          mkdir bundle
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z x -bso0 -obundle packed/*.zip
+          else
+            tar -xf packed/*.tar.xz -C bundle --strip-components=1
+          fi
+      - name: Every command starts
+        # before Julia is installed, so that nothing is found by accident
+        run: |
+          set -euo pipefail
+          for command in romeo clearswi mcpc3ds makehomogeneous romeo_mask; do
+            time bundle/bin/$command --version
+          done
+          # a wrong command line is an error, not a success
+          if bundle/bin/romeo --no-such-option 2>/dev/null; then echo "::error::a wrong option exited 0"; exit 1; fi
+          bundle/bin/romeo test/data/small/Phase.nii -m test/data/small/Mag.nii -t "[4,8,12]" -o out
+          test -s out/unwrapped.nii
+      - name: Older CPUs
+        # Without AVX and without AVX2, emulated
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y qemu-user >/dev/null
+          for cpu in Nehalem SandyBridge Haswell; do
+            qemu-x86_64 -cpu $cpu bundle/bin/mritools romeo test/data/small/Phase.nii -m test/data/small/Mag.nii -t "[4,8,12]" -o out_$cpu
+            test -s out_$cpu/unwrapped.nii
+            echo "runs on $cpu"
+          done
+      - uses: julia-actions/setup-julia@fa02766e078afaaf09b14210362cee14137e6a32 # v3.0.2
+        with:
+          version: ${{ env.JULIA_VERSION }}
+      - name: Compare with Julia
+        run: |
+          set -euo pipefail
+          julia --color=yes --project=juliac -e 'using Pkg; Pkg.instantiate()'
+          julia --color=yes --project=juliac juliac/compare.jl bundle | tee compare.txt
+      - name: Summary
+        if: always()
+        run: |
+          { echo "**${{ matrix.label }}**"; echo '```'; tail -c 20000 compare.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
