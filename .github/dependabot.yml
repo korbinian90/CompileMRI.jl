@@ -19,6 +19,9 @@ updates:
       - "/test"
     schedule:
       interval: "monthly"
+    ignore:
+      # Versions after 2.4.5 break the release build, see the compat entry in Project.toml.
+      - dependency-name: "PackageCompiler"
     groups:
       julia:
         patterns:
