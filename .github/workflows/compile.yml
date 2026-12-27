@@ -1,21 +1,18 @@
 name: Compile
+# The PackageCompiler bundle that `compile()` makes. Releases ship the juliac bundle, see
+# juliac.yml, so this runs by hand only.
 on:
-  release:
-    types: [published]
-  # Lets the whole matrix be built and smoke-tested without publishing a
-  # release. Until this existed, compile.yml only ever ran on `release:
-  # published`, so a broken build was discovered by the release itself.
   workflow_dispatch:
     inputs:
       julia_version:
-        description: 'Julia version to build with. Only affects manual runs - a published release always builds with the default.'
+        description: 'Julia version to build with.'
         required: false
         default: '1.10'
 permissions:
-  contents: write   # required to attach the built binaries to the release
+  contents: read
 jobs:
   compile:
-    name: ${{ matrix.label }} - ${{ matrix.os }} - Julia ${{ inputs.julia_version || '1.10' }} - ${{ github.event_name }}
+    name: ${{ matrix.label }} - ${{ matrix.os }} - Julia ${{ inputs.julia_version }}
     runs-on: ${{ matrix.os }}
     outputs:
       # Every matrix entry reads the same App/Project.toml, so which one wins is
@@ -23,13 +20,7 @@ jobs:
       # version rather than re-deriving it in the job below.
       version: ${{ steps.version.outputs.version }}
     env:
-      # The input default only applies to workflow_dispatch. On `release:
-      # published` there are no inputs, so `inputs.julia_version` is empty and
-      # this fallback is what actually supplies the version - without it a
-      # release would hand setup-julia an empty string. Defined once here
-      # rather than per matrix entry; `env` is not available in `strategy`,
-      # which is why the version is no longer a matrix key at all.
-      JULIA_VERSION: ${{ inputs.julia_version || '1.10' }}
+      JULIA_VERSION: ${{ inputs.julia_version }}
     strategy:
       fail-fast: false
       matrix:
@@ -167,21 +158,6 @@ jobs:
         id: version
         shell: bash
         run: echo "version=$(julia --project=@. -e 'using CompileMRI; println(CompileMRI.mritools_version())')" >> "$GITHUB_OUTPUT"
-      - name: Check the release tag matches the App version
-        # The archive names come from App/Project.toml via mritools_version().
-        # Tagging a version that Project.toml has not been bumped to would
-        # publish a release whose assets are all named after the old version,
-        # silently.
-        if: ${{ github.event_name == 'release' }}
-        shell: bash
-        run: |
-          tag='${{ github.event.release.tag_name }}'
-          ver='${{ steps.version.outputs.version }}'
-          if [ "$tag" != "v$ver" ]; then
-            echo "::error::release tag '$tag' does not match App/Project.toml version '$ver' (expected tag 'v$ver')"
-            exit 1
-          fi
-          echo "tag $tag matches version $ver"
       - name: Compress Unix
         # Both formats ship. xz is 40% smaller than gzip on this bundle
         # (measured on the v4.8.0 Linux tree: 173.5 MB at gzip -6, 104.5 MB at
@@ -211,18 +187,11 @@ jobs:
         run: |
           echo "RELEASE_ASSETS=mritools_${{ matrix.label }}_${{ steps.version.outputs.version }}.zip" >> $env:GITHUB_ENV
           Compress-Archive -Path 'compiled/*' -DestinationPath 'mritools_${{ matrix.label }}_${{ steps.version.outputs.version }}.zip'
-      - name: Upload release
-        if: ${{ github.event_name == 'release' }}
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
-        with:
-          files: ${{ env.RELEASE_ASSETS }}
       - name: Upload artifact
         # The Julia version is in the artifact name, not the archive name: a
         # manual run exists to compare toolchains, and two runs on different
         # Julia versions would otherwise produce identically named bundles.
-        # Uploaded on every trigger, not just dispatch: the macOS install
-        # check below consumes this artifact, and it has to run on release
-        # builds above all.
+        # The macOS install check below consumes this artifact.
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mritools_${{ matrix.label }}_${{ steps.version.outputs.version }}_julia${{ env.JULIA_VERSION }}
@@ -235,9 +204,8 @@ jobs:
     needs: compile
     runs-on: ${{ matrix.os }}
     permissions:
-      # The workflow grants contents: write for the release upload, and a
-      # permissions block sets every scope it does not name to none. Downloading
-      # the artifact needs actions: read, so this job states its own.
+      # A permissions block sets every scope it does not name to none, and
+      # downloading the artifact needs actions: read.
       contents: read
       actions: read
     strategy:
@@ -252,7 +220,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: mritools_${{ matrix.label }}_${{ needs.compile.outputs.version }}_julia${{ inputs.julia_version || '1.10' }}
+          name: mritools_${{ matrix.label }}_${{ needs.compile.outputs.version }}_julia${{ inputs.julia_version }}
 
       - name: Extract as the README tells a user to
         shell: bash

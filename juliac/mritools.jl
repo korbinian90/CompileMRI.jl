@@ -5,7 +5,7 @@
 # (`mritools romeo ...`). One executable also means the code common to the
 # commands, Base and the NIfTI I/O above all, is compiled once instead of once
 # per command.
-using MriResearchTools, ROMEO, CLEARSWI
+using MriResearchTools, ROMEO, CLEARSWI, QuantitativeSusceptibilityMappingTGV
 
 # No command here calls BLAS, SuiteSparse or the big number libraries. Their
 # packages load 60 MB of shared libraries when they initialise, so their
@@ -69,10 +69,6 @@ Base.Experimental.entrypoint(MriResearchTools.FFTW.dlopen, (MriResearchTools.FFT
     end
 end
 
-# TGV QSM does not compile statically yet and is not part of this program, so
-# the QSM step of clearswi is replaced by the error it would end in.
-@eval CLEARSWI qsm_contrast(data, options, save) = error("clearswi --qsm is not available in this build: TGV QSM is not compiled in")
-
 # App/Project.toml is the single source of truth for the mritools version, as
 # for the PackageCompiler build. Read at compile time: the program has no
 # Project.toml beside it when it runs.
@@ -93,14 +89,7 @@ const COMMANDS = ("romeo", "clearswi", "romeo_mask", "mcpc3ds", "makehomogeneous
 
 function run_command(name::String, args::Vector{String})::Cint
     name == "romeo" && return unwrapping_main(args; version)
-    if name == "clearswi"
-        # Said before anything runs; see qsm_contrast above
-        if "--qsm" in args
-            print(Core.stderr, "clearswi: --qsm is not available in this build: TGV QSM is not compiled in. Use the PackageCompiler bundle for it.\n")
-            return 2
-        end
-        return clearswi_main(args; version)
-    end
+    name == "clearswi" && return clearswi_main(args; version)
     name == "romeo_mask" && return RomeoMasking.romeo_mask_main(args; version)
     name == "mcpc3ds" && return Mcpc3dsApp.mcpc3ds_main(args; version)
     name == "makehomogeneous" && return HomogeneityCorrection.makehomogeneous_main(args; version)

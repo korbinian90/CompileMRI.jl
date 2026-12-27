@@ -45,9 +45,9 @@
    julia> compile("/tmp/compiled"; force=true)
    ```
 
-## Static compilation with juliac (experimental)
+## The released programs: static compilation with juliac
 
-All five programs can also be built with `juliac`, the static compiler of Julia
+From 5.0.0 on the released programs are built with `juliac`, the static compiler of Julia
 1.13. It compiles only the code the programs can reach and leaves out the Julia
 compiler, LLVM and the system image, so the result is a small directory that
 starts instantly. juliac compiles one entry point per executable, so the bundle
@@ -69,7 +69,7 @@ The program contains its code twice, for every x86-64 CPU and for CPUs with AVX2
 which is about 10 % faster, and picks one when it starts. On Linux it needs glibc 2.17, on
 macOS version 15, as the PackageCompiler bundle does.
 
-`juliac/compare.jl` runs 264 command lines of the five commands, with several options, echo
+`juliac/compare.jl` runs 271 command lines of the five commands, with several options, echo
 numbers, NIfTI types and wrong arguments, in the bundle and in Julia 1.13 with the same package
 versions. Exit codes, printed text and files have to be identical, with one and with four
 threads. The `juliac` workflow runs it on all four platforms. Against the 5.0.0 PackageCompiler
@@ -85,12 +85,13 @@ build/mritools/bin/mritools clearswi --help
 `build.jl` installs the `juliac` app on first use. It needs the versions pinned in
 `juliac/Project.toml`, the first whose code compiles statically: ROMEO 2,
 MriResearchTools 4 with its own command line parser in place of ArgParse and NIfTI
-readers and a writer of fixed type, and CLEARSWI 1.9. `build.jl` checks that
+readers and a writer of fixed type, CLEARSWI 1.9, and QuantitativeSusceptibilityMappingTGV
+0.5.6 for `clearswi --qsm`. `build.jl` checks that
 `App/Project.toml` pins the same versions. The `juliac`
 workflow builds the archives for Linux, Windows and both kinds of Mac, with the names
 and folders of the release archives. On Windows each command is a small launcher
-that runs the one executable. Releases
-still ship the PackageCompiler bundle; the juliac bundle is a workflow artifact for now.
+that runs the one executable. When a release is published, the workflow attaches the archives
+to it after the comparison has passed on all platforms.
 
 Both bundles, from 5.0.0 on, read the inputs into memory as Float32 whatever their type on
 disk (`--no-mmap` has no effect) and do not read NIfTI-2 files: MriResearchTools 4 reads
@@ -98,13 +99,8 @@ NIfTI this way so that the code compiles statically. For memory-mapped or NIfTI-
 use the Julia packages: `readphase` and `readmag` of MriResearchTools read through
 NIfTI.jl and memory-map with `mmap=true`.
 
-What the juliac bundle does not do yet:
+What the juliac bundle does not do, unlike the bundle that `compile` above makes:
 
-- `clearswi --qsm`. TGV QSM does not compile statically: it passes its element
-  type as an untyped keyword, reports progress through ProgressMeter, picks the GPU
-  backend by module lookup, computes a 3x3 SVD through LAPACK, which would bring
-  OpenBLAS back into the bundle, and runs its kernels through KernelAbstractions.
-  The bundle says so and exits instead. `--qsm-input` works.
 - Stack traces and logged errors. An error prints its message, which is enough for the
   errors the programs raise themselves. For the others it prints the kind of error.
 - Julia options after `--julia-args`, which the PackageCompiler programs take. The number of
@@ -118,10 +114,10 @@ versions and nothing newer, whatever has been released in the meantime:
 
 | Library | Pinned in `App/Project.toml` |
 |---|---|
-| `MriResearchTools` | `= 4.0.0` |
+| `MriResearchTools` | `= 4.0.1` |
 | `ROMEO` | `= 2.0.1` |
 | `CLEARSWI` | `= 1.9.1` |
-| `QuantitativeSusceptibilityMappingTGV` | `= 0.5.4` |
+| `QuantitativeSusceptibilityMappingTGV` | `= 0.5.6` |
 
 Exact pins are the right thing for a reproducible binary, but nothing moves them:
 a release of `MriResearchTools`, `ROMEO` or `CLEARSWI` produces no signal here, so

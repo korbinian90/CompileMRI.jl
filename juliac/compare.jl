@@ -13,7 +13,7 @@
 # --against runs the lines marked with * in another bundle instead of Julia, one with an
 # older version for example, and prints how large the differences are.
 
-using MriResearchTools, ROMEO, CLEARSWI
+using MriResearchTools, ROMEO, CLEARSWI, QuantitativeSusceptibilityMappingTGV
 const NIfTI = MriResearchTools.NIfTI
 
 const ROOT = joinpath(@__DIR__, "..")
@@ -162,6 +162,12 @@ const CASES = Dict(
     $PM --writesteps steps
     $PM --writesteps steps --unwrapping-algorithm laplacianslice --mag-combine echo 1
     $PM --qsm-mask @mask
+    $PM --qsm
+    $PM --qsm --writesteps steps -v
+    $PM --qsm --qsm-mask @mask -e [1,2]
+    -p @phase1 -m @mag1 -t 20 --qsm --writesteps steps
+    -p @phase_i16 -m @mag_i16 -t 4,8,12 --qsm --phase-scaling-type positive
+    ! -p @phase1 -m @mag1 --qsm
     $PM -e 2
     $PM -e [1,2]
     $PM -e [1,3] --unwrapping-algorithm romeo --writesteps steps
@@ -441,9 +447,11 @@ function run_julia(command, args, dir)
     return (; status, out=clean(read(out, String)), err=clean(read(err, String) * thrown))
 end
 
-# Julia frames a warning and adds where it comes from, a compiled program does not
+# Julia frames a warning and adds where it comes from, a compiled program does not.
+# TGV QSM reports its progress with the time that is left.
 function clean(text)
-    lines = split(replace(text, "\r\n" => "\n"), '\n')
+    text = replace(replace(text, "\r\n" => "\n"), r"\rTGV iteration [^\r\n]*\n?" => "")
+    lines = split(text, '\n')
     lines = filter(l -> !startswith(l, "└ @"), lines)
     return join((replace(l, r"^[┌│└] ?" => "") for l in lines), '\n')
 end

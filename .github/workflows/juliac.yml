@@ -1,8 +1,10 @@
 name: juliac
-# Builds mritools as a statically compiled program with juliac (Julia 1.13), packs it as
-# compile.yml packs the PackageCompiler bundle, which is what a release ships, and compares
-# every command with the same package versions run in Julia.
+# Builds mritools as a statically compiled program with juliac (Julia 1.13) and compares every
+# command with the same package versions run in Julia. A release ships the archives of this
+# workflow, once the comparison has passed on every platform.
 on:
+  release:
+    types: [published]
   pull_request:
     paths:
       - 'juliac/**'
@@ -38,6 +40,14 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the release tag matches the App version
+        # The archives are named after the version in App/Project.toml
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' App/Project.toml | tr -d '\r')
+          [ "$TAG" = "v$version" ] || { echo "::error::release tag '$TAG', but App/Project.toml has version '$version'"; exit 1; }
       - uses: julia-actions/setup-julia@fa02766e078afaaf09b14210362cee14137e6a32 # v3.0.2
         if: ${{ matrix.container == '' }}
         with:
@@ -132,6 +142,17 @@ jobs:
           else
             tar -xf packed/*.tar.xz -C bundle --strip-components=1
           fi
+      - name: Clearing the quarantine works as README_macOS.txt says
+        # A browser marks the archive, and Archive Utility every file it extracts
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          test -f bundle/README_macOS.txt
+          xattr -w -r com.apple.quarantine "0081;00000000;Safari;" bundle
+          xattr -pr com.apple.quarantine bundle/bin/mritools >/dev/null
+          xattr -cr bundle
+          if xattr -pr com.apple.quarantine bundle 2>/dev/null | grep -q .; then echo "::error::a quarantine flag is left"; exit 1; fi
+          codesign --verify --strict bundle/bin/mritools
       - name: Every command starts
         # before Julia is installed, so that nothing is found by accident
         run: |
@@ -180,3 +201,25 @@ jobs:
         if: always()
         run: |
           { echo "**${{ matrix.label }}**"; echo '```'; tail -c 20000 compare.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    # Attached together, so a release never has the archives of only some platforms
+    needs: [build, compare]
+    if: github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mritools_juliac_*
+          path: packed
+          merge-multiple: true
+      - name: Attach the archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          ls -l packed
+          [ "$(ls packed | wc -l)" -eq 7 ] || { echo "::error::expected 7 archives"; exit 1; }
+          gh release upload "$TAG" packed/* --clobber --repo "$GITHUB_REPOSITORY"
