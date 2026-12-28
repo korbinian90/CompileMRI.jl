@@ -177,6 +177,8 @@ function (@main)(args::Vector{String})::Cint
         msg = if e isa ErrorException || e isa ArgumentError || e isa DimensionMismatch
             m = e.msg
             m isa String ? m : m isa LazyString ? message_text(m) : "error"
+        elseif e isa OutOfMemoryError
+            "not enough memory. See \"Large data\" in the README of CompileMRI.jl"
         elseif e isa SystemError
             e.prefix * ": " * Libc.strerror(e.errnum)
         elseif e isa MethodError
