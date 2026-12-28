@@ -7,14 +7,15 @@ authors = ["Korbinian Eckstein <korbinian90@gmail.com>"]
 CLEARSWI = "06ae4d9b-ce5e-4813-a1b3-426e46312ec2"
 FFTW = "7a1cc6ca-52ef-59f5-83cd-3a7055c09341"
 MriResearchTools = "557dad86-b9bd-4533-8525-1a39684d020f"
+QuantitativeSusceptibilityMappingTGV = "bd393529-335a-4aed-902f-5de61cc7ff49"
 ROMEO = "1ea8258b-a15d-4adb-ad20-01632f467a84"
 
 # The same versions as App/Project.toml, which build.jl checks, and FFTW, whose
-# internals mritools.jl replaces. TGV QSM is not
-# here: it does not compile statically yet (see README).
+# internals mritools.jl replaces.
 [compat]
 CLEARSWI = "=1.9.1"
 FFTW = "~1.10"
-MriResearchTools = "=4.0.0"
+MriResearchTools = "=4.0.1"
+QuantitativeSusceptibilityMappingTGV = "=0.5.6"
 ROMEO = "=2.0.1"
 julia = "1.13"

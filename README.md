@@ -4,9 +4,9 @@
 
 [![Build Status](https://github.com/korbinian90/CompileMRI.jl/workflows/CI/badge.svg)](https://github.com/korbinian90/CompileMRI.jl/actions)
 
-## [Download executables for ROMEO, CLEAR-SWI and MCPC-3D-S (Linux and Windows)](https://github.com/korbinian90/CompileMRI.jl/releases)
+## [Download executables for ROMEO, CLEAR-SWI and MCPC-3D-S (Linux, Windows and macOS)](https://github.com/korbinian90/CompileMRI.jl/releases)
 
-*Note for MacOS:* We automatically compile for MacOS too, however, it seems to only run on the same version it was compiled on (`macos-11`). The MacOS executables are not signed and require the user to allow the execution of multiple files.
+*Note for macOS:* The programs need macOS 15 and are not signed with an Apple developer certificate. `README_macOS.txt` in the archive describes how to install them.
 
 ## Compile ROMEO and CLEAR-SWI
 
@@ -45,9 +45,9 @@
    julia> compile("/tmp/compiled"; force=true)
    ```
 
-## Static compilation with juliac (experimental)
+## The released programs: static compilation with juliac
 
-All five programs can also be built with `juliac`, the static compiler of Julia
+From 5.0.0 on the released programs are built with `juliac`, the static compiler of Julia
 1.13. It compiles only the code the programs can reach and leaves out the Julia
 compiler, LLVM and the system image, so the result is a small directory that
 starts instantly. juliac compiles one entry point per executable, so the bundle
@@ -55,24 +55,26 @@ is one `mritools` executable that dispatches on the name it is invoked by, with
 `bin/romeo`, `bin/clearswi` and the others links to it; `mritools romeo ...` does
 the same. The code the programs share is compiled once.
 
-Measured on Linux x64 against the v4.9.0 release bundle:
+Measured on Linux x64, on the same machine, with one thread:
 
-| | PackageCompiler bundle (v4.9.0) | juliac bundle |
-|---|---|---|
-| installed size | 593 MB | 37.4 MB |
-| download (.tar.xz) | 101 MB | 7.8 MB |
-| `romeo --version` | 0.54 s | 0.03 s |
-| `romeo` on `test/data/small` | 4.1 s | 0.08 s |
-| `clearswi` on `test/data/small` | 0.9 s | 0.3 s |
+| | PackageCompiler bundle (v4.11.0) | PackageCompiler bundle (5.0.0) | juliac bundle (5.0.0) |
+|---|---|---|---|
+| installed size | 605 MB | 996 MB | 63 MB |
+| download (.tar.xz) | 107 MB | 136 MB | 12 MB |
+| `romeo --version` | 0.41 s | 0.34 s | 0.02 s |
+| `romeo -B`, 255x255x82, 3 echoes | 18.8 s | 5.5 s | 4.5 s |
+| `clearswi`, same data | 11.6 s | 10.3 s | 8.5 s |
 
-Of the 37.4 MB, 22 MB is the program, 9 MB the runtime libraries it loads,
-5 MB FFTW, which clearswi uses for its Laplacian unwrapping, and 1 MB the Matlab
-wrappers and documents that also ship with the PackageCompiler bundle.
+The program contains its code twice, for every x86-64 CPU and for CPUs with AVX2 and FMA,
+which is about 10 % faster, and picks one when it starts. On Linux it needs glibc 2.17, on
+macOS version 15, as the PackageCompiler bundle does.
 
-The outputs were compared on Windows with the v4.10.0 programs run in Julia 1.13: all 46 files
-of 18 command lines of romeo, mcpc3ds, makehomogeneous and romeo_mask are byte-identical, and
-compiled clearswi gives the same voxel data in all 278 files as CLEARSWI 1.8.0 on 14
-command lines (`mip.nii` now carries the origin of the slab centres).
+`juliac/compare.jl` runs 271 command lines of the five commands, with several options, echo
+numbers, NIfTI types and wrong arguments, in the bundle and in Julia 1.13 with the same package
+versions. Exit codes, printed text and files have to be identical, with one and with four
+threads. The `juliac` workflow runs it on all four platforms. Against the 5.0.0 PackageCompiler
+bundle and v4.11.0 the default options of romeo, clearswi, makehomogeneous and romeo_mask give the same
+voxel data; the MCPC-3D-S phase of mcpc3ds and `romeo -B` differs by at most 5e-7 rad.
 
 ```bash
 julia +1.13 juliac/build.jl build/mritools
@@ -83,12 +85,13 @@ build/mritools/bin/mritools clearswi --help
 `build.jl` installs the `juliac` app on first use. It needs the versions pinned in
 `juliac/Project.toml`, the first whose code compiles statically: ROMEO 2,
 MriResearchTools 4 with its own command line parser in place of ArgParse and NIfTI
-readers and a writer of fixed type, and CLEARSWI 1.9. `build.jl` checks that
+readers and a writer of fixed type, CLEARSWI 1.9, and QuantitativeSusceptibilityMappingTGV
+0.5.6 for `clearswi --qsm`. `build.jl` checks that
 `App/Project.toml` pins the same versions. The `juliac`
-workflow builds and smoke-tests the bundle on Linux, macOS and Windows. The macOS
-bundle is 32 MB, the Windows bundle 47 MB: on Windows each command is a small launcher
-that runs the one executable. Releases
-still ship the PackageCompiler bundle; the juliac bundle is a workflow artifact for now.
+workflow builds the archives for Linux, Windows and both kinds of Mac, with the names
+and folders of the release archives. On Windows each command is a small launcher
+that runs the one executable. When a release is published, the workflow attaches the archives
+to it after the comparison has passed on all platforms.
 
 Both bundles, from 5.0.0 on, read the inputs into memory as Float32 whatever their type on
 disk (`--no-mmap` has no effect) and do not read NIfTI-2 files: MriResearchTools 4 reads
@@ -96,15 +99,12 @@ NIfTI this way so that the code compiles statically. For memory-mapped or NIfTI-
 use the Julia packages: `readphase` and `readmag` of MriResearchTools read through
 NIfTI.jl and memory-map with `mmap=true`.
 
-What the juliac bundle does not do yet:
+What the juliac bundle does not do, unlike the bundle that `compile` above makes:
 
-- `clearswi --qsm`. TGV QSM does not compile statically: it passes its element
-  type as an untyped keyword, reports progress through ProgressMeter, picks the GPU
-  backend by module lookup, computes a 3x3 SVD through LAPACK, which would bring
-  OpenBLAS back into the bundle, and runs its kernels through KernelAbstractions.
-  The bundle says so and exits instead. `--qsm-input` works.
-- Stack traces. An error prints its message, which is enough for the errors the
-  programs raise themselves.
+- Stack traces and logged errors. An error prints its message, which is enough for the
+  errors the programs raise themselves. For the others it prints the kind of error.
+- Julia options after `--julia-args`, which the PackageCompiler programs take. The number of
+  threads is set with `JULIA_NUM_THREADS` in both.
 
 ## Which library versions a release contains
 
@@ -114,10 +114,10 @@ versions and nothing newer, whatever has been released in the meantime:
 
 | Library | Pinned in `App/Project.toml` |
 |---|---|
-| `MriResearchTools` | `= 4.0.0` |
+| `MriResearchTools` | `= 4.0.1` |
 | `ROMEO` | `= 2.0.1` |
 | `CLEARSWI` | `= 1.9.1` |
-| `QuantitativeSusceptibilityMappingTGV` | `= 0.5.4` |
+| `QuantitativeSusceptibilityMappingTGV` | `= 0.5.6` |
 
 Exact pins are the right thing for a reproducible binary, but nothing moves them:
 a release of `MriResearchTools`, `ROMEO` or `CLEARSWI` produces no signal here, so

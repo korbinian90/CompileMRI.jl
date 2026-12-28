@@ -5,7 +5,7 @@
 # (`mritools romeo ...`). One executable also means the code common to the
 # commands, Base and the NIfTI I/O above all, is compiled once instead of once
 # per command.
-using MriResearchTools, ROMEO, CLEARSWI
+using MriResearchTools, ROMEO, CLEARSWI, QuantitativeSusceptibilityMappingTGV
 
 # No command here calls BLAS, SuiteSparse or the big number libraries. Their
 # packages load 60 MB of shared libraries when they initialise, so their
@@ -58,16 +58,16 @@ end
 end
 Base.Experimental.entrypoint(MriResearchTools.FFTW.dlopen, (MriResearchTools.FFTW.FakeLazyLibrary,))
 
-# The callback through which FFTW runs its threads on Julia's, without @sync,
-# which collects the tasks untyped: the same tasks, waited for one by one.
+# The callback through which FFTW runs the parts of a threaded plan. FFTW.jl runs them in
+# Julia tasks and waits, which does not compile statically (@sync collects the tasks
+# untyped), is slower than one thread for the transforms clearswi makes, and can crash:
+# the parts lie on the stack of the waiting task (JuliaMath/FFTW.jl#346). Here they run one
+# after the other. The plan is the same, and so is the result.
 @eval MriResearchTools.FFTW function spawnloop(f::Ptr{Cvoid}, fdata::Ptr{Cvoid}, elsize::Csize_t, num::Cint, callback_data::Ptr{Cvoid})
-    tasks = Task[Threads.@spawn ccall(f, Ptr{Cvoid}, (Ptr{Cvoid},), fdata + elsize*i) for i = 0:num-1]
-    foreach(wait, tasks)
+    for i = 0:num-1
+        ccall(f, Ptr{Cvoid}, (Ptr{Cvoid},), fdata + elsize*i)
+    end
 end
-
-# TGV QSM does not compile statically yet and is not part of this program, so
-# the QSM step of clearswi is replaced by the error it would end in.
-@eval CLEARSWI qsm_contrast(data, options, save) = error("clearswi --qsm is not available in this build: TGV QSM is not compiled in")
 
 # App/Project.toml is the single source of truth for the mritools version, as
 # for the PackageCompiler build. Read at compile time: the program has no
@@ -89,14 +89,7 @@ const COMMANDS = ("romeo", "clearswi", "romeo_mask", "mcpc3ds", "makehomogeneous
 
 function run_command(name::String, args::Vector{String})::Cint
     name == "romeo" && return unwrapping_main(args; version)
-    if name == "clearswi"
-        # Said before anything runs; see qsm_contrast above
-        if "--qsm" in args
-            print(Core.stderr, "clearswi: --qsm is not available in this build: TGV QSM is not compiled in. Use the PackageCompiler bundle for it.\n")
-            return 2
-        end
-        return clearswi_main(args; version)
-    end
+    name == "clearswi" && return clearswi_main(args; version)
     name == "romeo_mask" && return RomeoMasking.romeo_mask_main(args; version)
     name == "mcpc3ds" && return Mcpc3dsApp.mcpc3ds_main(args; version)
     name == "makehomogeneous" && return HomogeneityCorrection.makehomogeneous_main(args; version)
@@ -122,11 +115,58 @@ function invoked_as()
     return endswith(name, ".exe") ? name[1:end-4] : name
 end
 
+# On Windows the C main function gets the arguments in the code page of the system,
+# which has no character for some letters and is not what Julia expects. The command
+# line itself is UTF-16.
+@static if Sys.iswindows()
+    function utf8_args()
+        n = Ref{Cint}(0)
+        line = @ccall "kernel32".GetCommandLineW()::Ptr{UInt16}
+        argv = @ccall "shell32".CommandLineToArgvW(line::Ptr{UInt16}, n::Ref{Cint})::Ptr{Ptr{UInt16}}
+        argv == C_NULL && error("the command line cannot be read")
+        args = String[]
+        for i in 2:Int(n[]) # the first is the program
+            arg = unsafe_load(argv, i)
+            len = 0
+            while unsafe_load(arg, len + 1) != 0x0000
+                len += 1
+            end
+            push!(args, transcode(String, copy(unsafe_wrap(Vector{UInt16}, arg, len))))
+        end
+        @ccall "kernel32".LocalFree(argv::Ptr{Cvoid})::Ptr{Cvoid}
+        return args
+    end
+end
+
+# The text of a message that Julia has not put together yet, such as "cannot parse "x" as
+# Float32". Only the kinds of parts such messages have can be printed statically.
+function message_text(m::LazyString)
+    text = ""
+    for i in 1:nfields(m.parts)
+        part = getfield(m.parts, i)
+        if part isa String
+            text *= part
+        elseif part isa SubString{String}
+            text *= String(part)
+        elseif part isa DataType
+            text *= String(nameof(part))
+        elseif part isa Int
+            text *= string(part)
+        else
+            text *= "?"
+        end
+    end
+    return text
+end
+
 # Base.display_error cannot be compiled statically, so the common exceptions are
 # printed by hand, in the catch block itself: the exception has no static type,
 # so it cannot be passed to a function.
 function (@main)(args::Vector{String})::Cint
     try
+        @static if Sys.iswindows()
+            args = utf8_args()
+        end
         name = invoked_as()
         name in COMMANDS && return run_command(name, args)
         isempty(args) && return usage("")
@@ -136,7 +176,7 @@ function (@main)(args::Vector{String})::Cint
     catch e
         msg = if e isa ErrorException || e isa ArgumentError || e isa DimensionMismatch
             m = e.msg
-            m isa String ? m : "error"
+            m isa String ? m : m isa LazyString ? message_text(m) : "error"
         elseif e isa SystemError
             e.prefix * ": " * Libc.strerror(e.errnum)
         elseif e isa MethodError
