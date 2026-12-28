@@ -19,7 +19,7 @@ VERSION >= v"1.13.0-" || error("juliac needs Julia 1.13 or newer, this is $VERSI
 
 # The juliac the bundle is built and tested with. Installed, or switched to, on
 # every build, so that an older or newer juliac on the machine is not used.
-const JULIAC_VERSION = v"0.3.10"
+const JULIAC_VERSION = v"0.3.15"
 Pkg.Apps.add([Pkg.PackageSpec(name="JuliaC", version=JULIAC_VERSION)])
 juliac = joinpath(DEPOT_PATH[1], "bin", Sys.iswindows() ? "juliac.bat" : "juliac")
 
