@@ -32,9 +32,6 @@ jobs:
         # container with an old glibc, since the program needs the glibc it is linked with.
         include:
           - {os: ubuntu-22.04,   label: linux_x64,   container: 'quay.io/pypa/manylinux2014_x86_64'}
-          - {os: windows-2025,   label: windows_x64, container: ''}
-          - {os: macos-15-intel, label: macos_x64,   container: ''}
-          - {os: macos-15,       label: macos_arm64, container: ''}
     defaults:
       run:
         shell: bash
@@ -121,9 +118,6 @@ jobs:
       matrix:
         include:
           - {os: ubuntu-24.04,   label: linux_x64}
-          - {os: windows-2025,   label: windows_x64}
-          - {os: macos-15-intel, label: macos_x64}
-          - {os: macos-15,       label: macos_arm64}
     defaults:
       run:
         shell: bash

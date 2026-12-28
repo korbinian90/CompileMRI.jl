@@ -126,7 +126,7 @@ if Sys.islinux()
     run(`$strip_tool $(joinpath(OUT, "bin", "mritools"))`)
     for dir in (joinpath(OUT, "lib"), artifacts), (root, _, files) in walkdir(dir), f in files
         path = joinpath(root, f)
-        occursin(".so", f) && !islink(path) && (chmod(path, 0o755); run(`$strip_tool --strip-unneeded $path`))
+        occursin(".so", f) && !islink(path) && open(io -> read(io, 4), path) == b"\x7fELF" && (chmod(path, 0o755); run(`$strip_tool --strip-unneeded $path`))
     end
     # As prefer_bundled_libraries in src/utility.jl: the libraries of the bundle are found
     # before those in LD_LIBRARY_PATH, a foreign libunwind above all. The program itself finds
