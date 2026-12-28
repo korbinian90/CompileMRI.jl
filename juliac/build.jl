@@ -70,7 +70,7 @@ run(addenv(Cmd(juliac_cmd; dir=mktempdir()), "JULIA_CPU_TARGET" => CPU_TARGET))
 # libraries unstripped, and that is most of their size.
 const RUNTIME_LIBRARIES = Sys.iswindows() ?
     ["libjulia", "libjulia-internal", "libstdc++-6", "libgcc_s_seh-1", "libwinpthread-1", "libz",
-     "libzstd-1", "libatomic-1", "libopenlibm", "libpcre2-8", "libgmp-10"] :
+     "libzstd-1", "libatomic-1", "libopenlibm", VERSION < v"1.14-" ? "libpcre2-8" : "libpcre2-8-0", "libgmp-10"] :
     ["libjulia", "libjulia-internal", "libstdc++", "libgcc_s", "libunwind",
      "libz", "libzstd", "libatomic", "libopenlibm", "libpcre2-8", "libgmp", "libmpfr"]
 library_name(f) = first(split(f, "."; limit=2)) # libfftw3.so.3, libfftw3.3.dylib
