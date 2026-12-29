@@ -54,7 +54,7 @@ Base.@kwdef mutable struct Options
     filename::String = "mask"
     number_of_echoes::Int = 0
     echoes::Vector{Int} = Int[]
-    TEs::Union{Vector{Int},Vector{Float64}} = Int[]
+    TEs::Vector{Float64} = Float64[]
 end
 
 function Options(v::CLI.Values)
@@ -163,7 +163,7 @@ end
 function getTEs(opts::Options, neco, echoes)
     if isempty(opts.echo_times)
         if neco == 1 || length(echoes) == 1
-            return [1]
+            return [1.0]
         else
             error("multi-echo data is used, but no echo times are given. Please specify the echo times using the -t option.")
         end
@@ -189,17 +189,11 @@ function parseweights(opts::Options)
     return flags === nothing ? Symbol(w) : flags
 end
 
-# The magnitude, the weights and the echo times each have several possible
-# types. They are split one at a time, so that every call below them has static
-# types and a compiled program does not need dynamic dispatch.
+# The magnitude and the weights each have several possible types. They are split
+# one at a time, so that every call below them has static types and a compiled
+# program does not need dynamic dispatch.
 function mask_and_write(opts::Options, phase, mag, hdr)
-    weights = parseweights(opts)
-    TEs = opts.TEs
-    if TEs isa Vector{Int}
-        mask_and_write(opts, phase, mag, weights, TEs, hdr)
-    else
-        mask_and_write(opts, phase, mag, weights, TEs, hdr)
-    end
+    mask_and_write(opts, phase, mag, parseweights(opts), opts.TEs, hdr)
 end
 
 function mask_and_write(opts::Options, phase, mag, weights, TEs, hdr)

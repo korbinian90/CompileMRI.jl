@@ -78,7 +78,7 @@ end
 
 function run_mcpc3ds(opts::Options, args, version)
     writedir, _ = Common.split_output(opts.output, "combined")
-    sigma = isempty(opts.smoothing_sigma) ? [10, 10, 5] : Common.parse_numbers(opts.smoothing_sigma)
+    sigma = isempty(opts.smoothing_sigma) ? [10.0, 10.0, 5.0] : Common.parse_numbers(opts.smoothing_sigma)
     length(sigma) == 3 || error("--smoothing-sigma needs three values, got: $(join(opts.smoothing_sigma, " "))")
 
     mkpath(writedir)
