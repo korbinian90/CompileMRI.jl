@@ -88,7 +88,7 @@ The program contains its code twice, for every x86-64 CPU and for CPUs with AVX2
 which is about 10 % faster, and picks one when it starts. On Linux it needs glibc 2.17, on
 macOS version 15, as the PackageCompiler bundle does.
 
-`juliac/compare.jl` runs 271 command lines of the five commands, with several options, echo
+`juliac/compare.jl` runs 276 command lines of the five commands, with several options, echo
 numbers, NIfTI types and wrong arguments, in the bundle and in Julia 1.13 with the same package
 versions. Exit codes, printed text and files have to be identical, with one and with four
 threads. The `juliac` workflow runs it on all four platforms. Against the 5.0.0 PackageCompiler
@@ -114,7 +114,7 @@ to it after the comparison has passed on all platforms.
 
 Both bundles, from 5.0.0 on, read the inputs into memory as Float32 whatever their type on
 disk (`--no-mmap` has no effect): MriResearchTools 4 reads NIfTI this way so that the code
-compiles statically. NIfTI-2 files are read too, the output is NIfTI-1.
+compiles statically. NIfTI-2 files are read from 5.1.0 on, the output is NIfTI-1.
 
 What the juliac bundle does not do, unlike the bundle that `compile` above makes:
 
