@@ -10,8 +10,8 @@ QuantitativeSusceptibilityMappingTGV = "bd393529-335a-4aed-902f-5de61cc7ff49"
 ROMEO = "1ea8258b-a15d-4adb-ad20-01632f467a84"
 
 [compat]
-CLEARSWI = "=1.9.1"
+CLEARSWI = "=1.9.2"
 MriResearchTools = "=4.1.0"
 QuantitativeSusceptibilityMappingTGV = "=0.5.6"
-ROMEO = "=2.0.1"
+ROMEO = "=2.0.2"
 julia = "1.10"

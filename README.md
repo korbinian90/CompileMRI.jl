@@ -132,8 +132,8 @@ versions and nothing newer, whatever has been released in the meantime:
 | Library | Pinned in `App/Project.toml` |
 |---|---|
 | `MriResearchTools` | `= 4.1.0` |
-| `ROMEO` | `= 2.0.1` |
-| `CLEARSWI` | `= 1.9.1` |
+| `ROMEO` | `= 2.0.2` |
+| `CLEARSWI` | `= 1.9.2` |
 | `QuantitativeSusceptibilityMappingTGV` | `= 0.5.6` |
 
 Exact pins are the right thing for a reproducible binary, but nothing moves them:
