@@ -431,6 +431,7 @@ end
 # What the bundle prints for an exception, see mritools.jl
 function message(e)
     e isa Union{ErrorException,ArgumentError,DimensionMismatch} && return "ERROR: $(e.msg)\n"
+    e isa OutOfMemoryError && return "ERROR: not enough memory. See https://github.com/korbinian90/CompileMRI.jl#large-data\n"
     e isa SystemError && return "ERROR: $(e.prefix): $(Libc.strerror(e.errnum))\n"
     e isa MethodError && return "ERROR: unexpected MethodError in $(lstrip(string(nameof(typeof(e.f))), '#'))\n"
     return "ERROR: unexpected $(nameof(typeof(e)))\n"
