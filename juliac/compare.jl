@@ -91,6 +91,7 @@ const CASES = Dict(
     -p @phase_channels -m @mag_channels -t 4,8,12 --write-phase-offsets
     -p @phase_channels -t 4,8,12 -B
     -p @phase_i16 -m @mag_i16 -t 4,8,12
+    -p @phase_nifti2 -m @mag_nifti2 -t 4,8,12 -B
     -p @phase_i16 -m @mag_i16 -t 4,8,12 --no-phase-rescale
     -p @phase_u16 -m @mag_u16 -t 4,8,12
     -p @phase_f64 -m @mag_f64 -t 4,8,12
@@ -167,6 +168,7 @@ const CASES = Dict(
     $PM --qsm --qsm-mask @mask -e [1,2]
     -p @phase1 -m @mag1 -t 20 --qsm --writesteps steps
     -p @phase_i16 -m @mag_i16 -t 4,8,12 --qsm --phase-scaling-type positive
+    -p @phase_nifti2 -m @mag_nifti2 -t 4,8,12
     -p @phase1 -m @mag1 --qsm
     $PM -e 2
     $PM -e [1,2]
@@ -232,6 +234,7 @@ const CASES = Dict(
     -p @phase_channels -m @mag_channels -t 4,8,12 --write-phase-offsets
     -p @phase_channels -t 4,8,12 -b
     -p @phase_i16 -m @mag_i16 -t 4,8,12
+    -p @phase_nifti2 -m @mag_nifti2 -t 4,8,12
     -p @phase_u16 -m @mag_u16 -t 4,8,12
     -p @phase_f64 -m @mag_f64 -t 4,8,12
     -p @phase_big_endian -m @mag_big_endian -t 4,8,12
@@ -262,6 +265,7 @@ const CASES = Dict(
     -m @mag -d Float64
     -m @mag -d Float32
     -m @mag_i16
+    -m @mag_nifti2
     -m @mag_u16 -s 5
     -m @mag_u8
     -m @mag_f64 -d Float64
@@ -307,6 +311,7 @@ const CASES = Dict(
     -p @phase2 -m @mag2 -t epi
     -p @phase1
     -p @phase_i16 -m @mag_i16 -t 4,8,12
+    -p @phase_nifti2 -m @mag_nifti2 -t 4,8,12
     -p @phase_u16 -m @mag_u16 -t 4,8,12
     -p @phase_f64 -m @mag_f64 -t 4,8,12
     -p @phase_big_endian -m @mag_big_endian -t 4,8,12
@@ -346,6 +351,9 @@ function write_inputs(dir)
     write_nii("sub-01 phäse.nii", phase)
     write_nii("phase1.nii", phase[:,:,:,1])
     write_nii("mag1.nii", mag[:,:,:,1])
+    for (name, raw) in (("phase_nifti2.nii", phase), ("mag_nifti2.nii", mag))
+        NIfTI.niwrite(file(name), NIfTI.NIVolume(raw; nifti2=true, voxel_size=hdr.pixdim[2:4]))
+    end
     write_nii("phase2.nii", phase[:,:,:,1:2])
     write_nii("mag2.nii", mag[:,:,:,1:2])
     # the scaled integers scanners write
@@ -423,6 +431,7 @@ end
 # What the bundle prints for an exception, see mritools.jl
 function message(e)
     e isa Union{ErrorException,ArgumentError,DimensionMismatch} && return "ERROR: $(e.msg)\n"
+    e isa OutOfMemoryError && return "ERROR: not enough memory. See https://github.com/korbinian90/CompileMRI.jl#large-data\n"
     e isa SystemError && return "ERROR: $(e.prefix): $(Libc.strerror(e.errnum))\n"
     e isa MethodError && return "ERROR: unexpected MethodError in $(lstrip(string(nameof(typeof(e.f))), '#'))\n"
     return "ERROR: unexpected $(nameof(typeof(e)))\n"

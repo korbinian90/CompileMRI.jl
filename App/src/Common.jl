@@ -49,13 +49,14 @@ split_output(output, filename) = is_nifti_path(output) ? (dirname(output), basen
 """
     parse_numbers(strs)
 
-The numbers given in array syntax, as a vector. See `MriResearchTools.parse_array`.
+The numbers given in array syntax, as a `Float64` vector, so that a compiled program
+contains everything that uses them only once. See `MriResearchTools.parse_array`.
 """
 function parse_numbers(strs)
     parsed = MriResearchTools.parse_array(strs)
-    parsed isa Int && return [parsed]
+    parsed isa Int && return [Float64(parsed)]
     parsed isa Float64 && return [parsed]
-    parsed isa Vector{Int} && return parsed
+    parsed isa Vector{Int} && return Float64.(parsed)
     parsed isa Vector{Float64} && return parsed
     throw(ArgumentError("\"$(join(strs, " "))\" is not a number or an array of numbers"))
 end

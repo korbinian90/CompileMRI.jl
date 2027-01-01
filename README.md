@@ -8,6 +8,25 @@
 
 *Note for macOS:* The programs need macOS 15 and are not signed with an Apple developer certificate. `README_macOS.txt` in the archive describes how to install them.
 
+## Large data
+
+The programs read all images into memory with 4 bytes per value, which is twice the size of a
+file with 16-bit integers. `mcpc3ds` with many channels can need more memory than the computer
+has. In Julia, MriResearchTools leaves the data on disk (uncompressed files only):
+
+```julia
+using MriResearchTools # install with: ] add MriResearchTools
+
+phase = readphase("Phase.nii"; mmap=true) # x, y, z, echoes, channels
+mag = readmag("Mag.nii"; mmap=true)
+po = write_emptynii((size(phase)[1:3]..., size(phase, 5)), "phase_offset.nii")
+combined = mcpc3ds(phase, mag; TEs=[4, 8, 12], po)
+savenii(combined.phase, "combined_phase.nii"; header=header(phase))
+savenii(combined.mag, "combined_mag.nii"; header=header(mag))
+```
+
+The combined images are still computed in memory.
+
 ## Compile ROMEO and CLEAR-SWI
 
 1. Install Julia
@@ -69,7 +88,7 @@ The program contains its code twice, for every x86-64 CPU and for CPUs with AVX2
 which is about 10 % faster, and picks one when it starts. On Linux it needs glibc 2.17, on
 macOS version 15, as the PackageCompiler bundle does.
 
-`juliac/compare.jl` runs 271 command lines of the five commands, with several options, echo
+`juliac/compare.jl` runs 276 command lines of the five commands, with several options, echo
 numbers, NIfTI types and wrong arguments, in the bundle and in Julia 1.13 with the same package
 versions. Exit codes, printed text and files have to be identical, with one and with four
 threads. The `juliac` workflow runs it on all four platforms. Against the 5.0.0 PackageCompiler
@@ -94,10 +113,8 @@ that runs the one executable. When a release is published, the workflow attaches
 to it after the comparison has passed on all platforms.
 
 Both bundles, from 5.0.0 on, read the inputs into memory as Float32 whatever their type on
-disk (`--no-mmap` has no effect) and do not read NIfTI-2 files: MriResearchTools 4 reads
-NIfTI this way so that the code compiles statically. For memory-mapped or NIfTI-2 input,
-use the Julia packages: `readphase` and `readmag` of MriResearchTools read through
-NIfTI.jl and memory-map with `mmap=true`.
+disk (`--no-mmap` has no effect): MriResearchTools 4 reads NIfTI this way so that the code
+compiles statically. NIfTI-2 files are read from 5.1.0 on, the output is NIfTI-1.
 
 What the juliac bundle does not do, unlike the bundle that `compile` above makes:
 
@@ -114,9 +131,9 @@ versions and nothing newer, whatever has been released in the meantime:
 
 | Library | Pinned in `App/Project.toml` |
 |---|---|
-| `MriResearchTools` | `= 4.0.1` |
-| `ROMEO` | `= 2.0.1` |
-| `CLEARSWI` | `= 1.9.1` |
+| `MriResearchTools` | `= 4.1.0` |
+| `ROMEO` | `= 2.0.2` |
+| `CLEARSWI` | `= 1.9.2` |
 | `QuantitativeSusceptibilityMappingTGV` | `= 0.5.6` |
 
 Exact pins are the right thing for a reproducible binary, but nothing moves them:
