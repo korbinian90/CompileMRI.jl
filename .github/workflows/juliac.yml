@@ -48,7 +48,7 @@ jobs:
         run: |
           version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' App/Project.toml | tr -d '\r')
           [ "$TAG" = "v$version" ] || { echo "::error::release tag '$TAG', but App/Project.toml has version '$version'"; exit 1; }
-      - uses: julia-actions/setup-julia@fa02766e078afaaf09b14210362cee14137e6a32 # v3.0.2
+      - uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
         if: ${{ matrix.container == '' }}
         with:
           version: ${{ env.JULIA_VERSION }}
@@ -105,7 +105,7 @@ jobs:
             XZ_OPT=-T0 tar -C build -cJf "packed/$name.tar.xz" "$name"
           fi
           echo "**${{ matrix.label }}:** $(du -sh build | cut -f1) installed, $(du -h packed/* | awk '{print $1, $2}' | paste -sd, -)" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mritools_juliac_${{ matrix.label }}_julia-${{ env.JULIA_VERSION }}
           path: packed/*
@@ -190,7 +190,7 @@ jobs:
             test -s out_$cpu/unwrapped.nii
             echo "runs on $cpu"
           done
-      - uses: julia-actions/setup-julia@fa02766e078afaaf09b14210362cee14137e6a32 # v3.0.2
+      - uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
         with:
           version: ${{ env.JULIA_VERSION }}
       - name: Compare with Julia
